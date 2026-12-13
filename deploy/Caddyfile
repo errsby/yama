@@ -1,0 +1,23 @@
+# FMSort Reverse Proxy (Caddy 2)
+#
+# 1) Static IP mode (replace YOUR_VPS_IP, e.g. :80 or http://203.0.113.10):
+#    Routes / -> :3001 (FMSort Web App) and :3002 directly or /curator -> :3002.
+#
+# 2) Custom Domain mode (uncomment below when DNS A-record points to your VPS):
+#    Caddy automatically provisions & renews Let's Encrypt HTTPS certificates!
+
+:80 {
+	encode gzip zstd
+	reverse_proxy 127.0.0.1:3001
+}
+
+# Example custom domain blocks (uncomment and replace example.com):
+# example.com {
+# 	encode gzip zstd
+# 	reverse_proxy 127.0.0.1:3001
+# }
+#
+# curator.example.com {
+# 	encode gzip zstd
+# 	reverse_proxy 127.0.0.1:3002
+# }

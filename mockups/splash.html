@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=overlays-content">
+<title>FMSort splash screen</title>
+<meta name="claude:search" content="Mockup of a one-screen welcome page for FMSort, a music library organizer. A short explainer sits beside a crate of coloured record sleeves; each sleeve is one step of the sign-up or sign-in form, and they flip forward like records. Landing page, onboarding, login screen prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<style>
+/* VOICE  plain and direct, like a good record shop
+   IDEA   the form is a crate you flip through: one sleeve per step
+   PICTURE  the crate itself, standing on the bottom edge of the screen
+   COLOUR  the app's #09090b ground, an ultramarine crate, flat printed sleeves. TYPE  Archivo, condensed for titles
+   LAYOUT  explainer left, crate right; phone: explainer above crate. Never scrolls. */
+:root{
+  color-scheme:dark;
+  --ground:#09090b; --text:#fafafa; --soft:#b4b4bd; --ink:#101014; --crate:#2b48e0; --crate-dark:#1a2fa6;
+  --lip:88px; --strip:30px; --pad:clamp(20px,4.5vw,72px);
+  --sw:clamp(392px,35vw,500px);
+  --sh:min(480px,100dvh - var(--lip) - var(--strip)*4 - 28px);
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--text);font:400 17px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p,dl,dd{margin:0}
+button,input{font:inherit;color:inherit}
+.page{height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:clamp(32px,6vw,104px);padding:0 var(--pad);max-width:1440px;margin:auto;overflow:clip}
+
+/* Explainer */
+.about{display:flex;flex-direction:column;justify-content:space-between;padding:clamp(18px,4vh,40px) 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px}
+.brand svg{width:34px;height:34px}
+.about h1{font-weight:800;font-stretch:72%;font-size:clamp(44px,min(6.6vw,12.5vh),104px);line-height:.94;letter-spacing:-.012em;text-wrap:balance;max-width:9.5em}
+.lead{margin-top:clamp(12px,2.4vh,24px);color:var(--soft);font-size:clamp(16px,1.35vw,19px);max-width:32em}
+.does{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2.6vh,26px) clamp(20px,3vw,44px);margin-top:clamp(18px,4.4vh,44px);max-width:640px}
+.does dt{font-weight:700}
+.does dd{color:var(--soft);font-size:15px;line-height:1.45}
+.note{font-size:13px;color:#8f8f99}
+
+/* Crate */
+.crate{align-self:end;position:relative;width:calc(var(--sw) + 40px);height:calc(var(--sh) + var(--lip) + var(--strip)*4);perspective:1500px;perspective-origin:50% 30%}
+.sleeve{--n:0;position:absolute;left:20px;bottom:calc(var(--lip) - 10px);width:var(--sw);height:calc(var(--sh) + 10px);
+  z-index:calc(20 - var(--n));transform-origin:50% 100%;
+  transform:translateY(calc(var(--n)*-1*var(--strip) - var(--sh)*.035*var(--n))) scale(calc(1 - .035*var(--n)));
+  transition:transform .55s cubic-bezier(.3,.8,.3,1),opacity .3s}
+.sleeve[data-at=gone]{z-index:30;transform:translateY(34%) rotateX(-78deg);opacity:0;visibility:hidden;transition:transform .5s cubic-bezier(.5,0,.8,.6),opacity .2s .28s,visibility 0s .5s}
+.sleeve[data-at=off]{opacity:0;visibility:hidden}
+.face{position:absolute;inset:0;background:var(--c);color:var(--ink);border-radius:5px 5px 0 0;overflow:hidden;box-shadow:inset 0 1px 0 #ffffff80,inset 1px 0 0 #ffffff40,0 -6px 18px #00000059}
+.face::before{content:"";position:absolute;inset:0;background:var(--art);opacity:.16;pointer-events:none;transition:opacity .4s}
+.sleeve[data-at=front] .face::before{opacity:.075}
+.face::after{content:"";position:absolute;inset:0;background:#000;opacity:calc(var(--n)*.1);pointer-events:none;transition:opacity .4s}
+.tab{position:absolute;top:0;left:22px;line-height:var(--strip);font-size:14px;font-weight:650;transition:opacity .25s}
+.sleeve[data-at=front] .tab{opacity:0}
+.in{position:absolute;inset:0 0 10px;padding:clamp(18px,5.2vh,38px) clamp(20px,7%,34px) clamp(16px,3.4vh,28px);display:flex;flex-direction:column;transition:opacity .25s}
+.sleeve:not([data-at=front]) .in{opacity:0}
+.in h2{font-weight:800;font-stretch:76%;font-size:clamp(30px,6vh,46px);line-height:1;letter-spacing:-.008em;text-wrap:balance}
+.in h2:focus{outline:0}
+.in p{margin-top:8px;font-size:16px;line-height:1.4;max-width:30em}
+.end{margin-top:auto;display:grid;gap:10px}
+
+.field{margin-top:clamp(10px,3vh,24px)}
+.field label{display:block;font-weight:650;font-size:15px;margin-bottom:6px}
+.box{display:flex;background:#ffffffb8;border:2px solid var(--ink);border-radius:7px}
+.box input{flex:1;height:46px;padding:0 13px;border:0;background:none;font-size:17px;outline:0;border-radius:5px}
+.box input::placeholder{color:#0000008c}
+.box:focus-within{background:#fff;outline:3px solid var(--ink);outline-offset:2px}
+.box button{border:0;background:none;padding:0 14px;font-size:15px;font-weight:650;cursor:pointer;border-radius:5px}
+.box:has(button:focus-visible){outline:0}
+.msg{min-height:21px;margin-top:6px;font-size:14px;line-height:1.45}
+.bad .msg{font-weight:700}
+.bad .msg::before{content:"!";display:inline-grid;place-items:center;width:17px;height:17px;margin-right:7px;border-radius:50%;background:var(--ink);color:var(--c);font-size:12px}
+#open-m{min-height:0;margin:0}
+.go,.alt{height:50px;border-radius:7px;font-weight:700;font-size:17px;cursor:pointer;border:2px solid var(--ink)}
+.go{background:var(--ink);color:#fff}
+.go:hover{background:#2c2c34}
+.alt{background:none}
+.alt:hover{background:#0000001a}
+.link{justify-self:start;border:0;background:none;padding:5px 0;font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.link:hover{text-decoration-thickness:2px}
+.face :is(.go,.alt,.link,.box button):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.ideas{display:flex;flex-wrap:wrap;gap:8px}
+.ideas button{border:1.5px solid var(--ink);background:none;border-radius:5px;padding:5px 11px;font-size:14px;font-weight:600;cursor:pointer}
+.ideas button:hover{background:#0000001a}
+.ideas button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+/* Record that rises on the last sleeve */
+.disc{position:absolute;left:8%;width:84%;aspect-ratio:1;top:6px;border-radius:50%;
+  background:radial-gradient(circle,#09090b 0 3%,#38bdf8 3.4% 17%,#fff 17.3% 17.8%,#0000 18%),conic-gradient(from 20deg,#ffffff26,#0000 12% 38%,#ffffff1f 50%,#0000 62% 88%,#ffffff26),repeating-radial-gradient(circle,#1d1d22 0 2px,#131317 2px 4px);
+  transition:transform .9s .35s cubic-bezier(.2,.8,.2,1)}
+.sleeve[data-at=front] .disc{transform:translateY(calc(var(--strip)*-3.4)) rotate(150deg)}
+
+/* Crate front */
+.lip{position:absolute;z-index:40;left:0;right:0;bottom:0;height:var(--lip);background:var(--crate);border-radius:8px 8px 0 0;box-shadow:inset 0 3px 0 #6c84ff,0 -10px 20px #00000066;display:grid;grid-template-columns:1fr minmax(0,190px) 1fr;align-items:center;gap:12px;padding:0 18px}
+.lip::before{content:"";position:absolute;inset:auto 0 0;height:12px;background:var(--crate-dark)}
+.card{position:relative;background:#fafafa;color:var(--ink);border-radius:3px;padding:7px 12px;text-align:center;font-weight:700;font-size:15px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 0 0 4px var(--crate-dark)}
+.back{justify-self:start;height:44px;padding:0 14px;margin-left:-6px;border:0;border-radius:7px;background:none;color:#fff;font-weight:650;font-size:16px;cursor:pointer}
+.back:hover{background:var(--crate-dark)}
+.back:focus-visible{outline:3px solid #fff;outline-offset:-2px}
+.count{grid-column:3;justify-self:end;font-size:15px;font-weight:600;white-space:nowrap}
+
+/* Narrow: explainer above crate */
+@media (max-width:860px) and (orientation:portrait),(max-width:640px){
+  :root{--lip:66px;--strip:22px;--pad:20px;--sh:min(350px,100dvh - var(--lip) - var(--strip)*4 - 150px);--sw:min(452px,100vw - 40px)}
+  .page{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;row-gap:10px}
+  .about{justify-content:flex-start;gap:clamp(8px,2vh,22px);padding:14px 0 0}
+  .brand{font-size:17px}.brand svg{width:28px;height:28px}
+  .about h1{font-size:clamp(32px,min(11.5vw,6.4vh),72px)}
+  .lead{margin-top:8px;font-size:16px;line-height:1.4}
+  .does{margin-top:16px;gap:10px 20px}
+  .does dd{font-size:14px;line-height:1.35}
+  .crate{justify-self:center;width:calc(var(--sw) + 20px)}
+  .sleeve{left:10px}
+  .note{position:absolute;right:20px;top:20px}
+  .note span{display:none}
+  .in h2{font-size:32px}
+}
+@media (max-width:640px){.lead{display:none}.does{grid-template-columns:1fr;gap:7px;margin-top:12px}.does div{display:grid;grid-template-columns:60px 1fr}.does dt{font-size:14px;line-height:1.35}}
+@media (max-width:640px) and (max-height:820px){.does{display:none}.lead{display:block}}
+@media (max-width:640px) and (max-height:700px){:root{--lip:60px;--strip:18px;--sh:min(350px,100dvh - var(--lip) - var(--strip)*4 - 176px)}.lead{font-size:15px}.lead span{display:none}}
+@media (max-width:640px) and (max-height:600px){
+  :root{--lip:54px;--strip:13px;--sh:min(350px,100dvh - var(--lip) - var(--strip)*4 - 112px)}
+  .lead,.opt,.sleeve:not([data-at=front]) .tab{display:none}.about h1{font-size:30px}.about{gap:6px;padding-top:10px}.note{top:14px}
+  .in{padding-top:16px}.in h2{font-size:28px}.go,.alt{height:46px}.field{margin-top:10px}
+  .lip{grid-template-columns:1fr minmax(0,130px) 1fr;padding:0 12px;gap:8px}
+}
+/* Short: landscape phones and squat windows */
+@media (min-width:641px) and (max-height:620px){
+  :root{--lip:56px;--strip:15px}
+  .tab{font-size:11px}
+  .in h2{font-size:28px}.in p{font-size:15px;margin-top:4px}
+  .go,.alt{height:44px}.box input{height:40px}
+  .does{display:none}
+  .in{padding-block:14px 10px}.end{gap:7px}.field{margin-top:8px}.field label{margin-bottom:3px}.msg{margin-top:3px}
+}
+@media (min-width:641px) and (max-height:430px){.ideas{display:none}.in .opt{display:none}.about h1{font-size:40px}.lead{font-size:15px}}
+@media (prefers-reduced-motion:reduce){.sleeve,.sleeve[data-at=gone],.disc,.in,.tab,.face::after{transition:none}}
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="about">
+    <div class="brand">
+      <svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#1b1b21" stroke="#3a3a44"/><circle cx="17" cy="17" r="11.5" fill="none" stroke="#34343d"/><circle cx="17" cy="17" r="7" fill="#38bdf8"/><circle cx="17" cy="17" r="1.8" fill="#09090b"/></svg>
+      FMSort
+    </div>
+    <div>
+      <h1>Your music, sorted into crates</h1>
+      <p class="lead">FMSort is a music library you arrange by hand. <span>Look up a record, file it where you want it, and come back to it later.</span></p>
+      <dl class="does">
+        <div><dt>Search</dt><dd>More than 40 million tracks, with details from MusicBrainz and Deezer.</dd></div>
+        <div><dt>Sort</dt><dd>Make crates and folders, then drag artists, albums and tracks between them.</dd></div>
+        <div><dt>Rate</dt><dd>Score what you hear and mark the standouts.</dd></div>
+        <div><dt>Play</dt><dd>Listen with the Deezer player while you sort.</dd></div>
+      </dl>
+    </div>
+    <p class="note">Mockup<span>. Nothing you type is sent or saved.</span></p>
+  </section>
+
+  <form class="crate" id="crate" novalidate aria-label="Create an account or sign in">
+    <section class="sleeve" data-step="welcome" style="--c:#a8dadc;--art:repeating-radial-gradient(circle at 100% 100%,#000 0 14px,#0000 14px 34px)">
+      <div class="face"><span class="tab">Welcome</span><div class="in">
+        <h2 tabindex="-1">Start your first crate</h2>
+        <p>It takes four short steps: email, password, name, crate.</p>
+        <div class="end">
+          <button type="button" class="go" data-path="up">Create account</button>
+          <button type="button" class="alt" data-path="in">Sign in</button>
+          <button type="button" class="link" data-path="local">Continue without an account</button>
+        </div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="code" style="--c:#c7b2ff;--art:repeating-linear-gradient(90deg,#000 0 10px,#0000 10px 30px)">
+      <div class="face"><span class="tab">Code</span><div class="in">
+        <h2 tabindex="-1">Enter your code</h2>
+        <p class="opt">An administrator gives you this so you can set a new password.</p>
+        <div class="field"><label for="code">Code</label><div class="box"><input id="code" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxx-xxxxx-xxxxx-xxxxx" aria-describedby="code-m"></div><div class="msg" id="code-m" role="alert"></div></div>
+        <div class="end"><button class="go">Continue</button></div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="email" style="--c:#ffb703;--art:repeating-linear-gradient(0deg,#000 0 12px,#0000 12px 34px)">
+      <div class="face"><span class="tab">Email</span><div class="in">
+        <h2 tabindex="-1" data-up="What’s your email?" data-in="Welcome back"></h2>
+        <p class="opt" data-up="You’ll sign in with it." data-in="Enter the email you signed up with."></p>
+        <div class="field"><label for="email">Email</label><div class="box"><input id="email" name="email" type="email" autocomplete="username" placeholder="you@example.com" aria-describedby="email-m"></div><div class="msg" id="email-m" role="alert"></div></div>
+        <div class="end"><button type="button" class="link" data-path="code" data-only="in">I have a code from an administrator</button><button class="go">Continue</button></div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="password" style="--c:#ff8a7a;--art:radial-gradient(circle,#000 0 7px,#0000 8px) 0 0/34px 34px">
+      <div class="face"><span class="tab">Password</span><div class="in">
+        <h2 tabindex="-1" data-up="Pick a password" data-in="Enter your password" data-code="Pick a new password"></h2>
+        <p class="opt" id="who"></p>
+        <div class="field"><label for="password">Password</label><div class="box"><input id="password" name="password" type="password" maxlength="256" aria-describedby="password-m"><button type="button" id="peek" aria-pressed="false" aria-label="Show password">Show</button></div><div class="msg" id="password-m" role="alert"></div></div>
+        <div class="end"><button class="go" data-up="Continue" data-in="Sign in" data-code="Set password"></button></div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="name" style="--c:#6fdcb9;--art:repeating-conic-gradient(from 0deg at 100% 100%,#000 0 5deg,#0000 5deg 12deg)">
+      <div class="face"><span class="tab">Name</span><div class="in">
+        <h2 tabindex="-1">What should we call you?</h2>
+        <p class="opt">This name goes on your library. You can change it later.</p>
+        <div class="field"><label for="name">Display name</label><div class="box"><input id="name" name="name" maxlength="40" autocomplete="nickname" aria-describedby="name-m"></div><div class="msg" id="name-m" role="alert"></div></div>
+        <div class="end"><button class="go">Continue</button></div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="first" style="--c:#f3a6d0;--art:repeating-linear-gradient(45deg,#000 0 12px,#0000 12px 34px)">
+      <div class="face"><span class="tab">First crate</span><div class="in">
+        <h2 tabindex="-1">Name your first crate</h2>
+        <div class="field"><label for="first">Crate name</label><div class="box"><input id="first" name="first" maxlength="40" autocomplete="off" aria-describedby="first-m"></div><div class="msg" id="first-m" role="alert"></div></div>
+        <div class="ideas" role="group" aria-label="Suggestions"><button type="button">Sundays</button><button type="button">To hear</button><button type="button">Favourites</button></div>
+        <div class="end"><button class="go">Create account</button></div></div></div>
+    </section>
+
+    <section class="sleeve" data-step="done" style="--c:#f4f4f5;--art:none">
+      <div class="disc"></div>
+      <div class="face"><span class="tab">Your library</span><div class="in">
+        <h2 tabindex="-1" id="done-h"></h2>
+        <p id="done-p"></p>
+        <div class="end"><button type="button" class="go" id="open">Open library</button><p class="msg" id="open-m" role="status"></p></div></div></div>
+    </section>
+
+    <div class="lip">
+      <button type="button" class="back" id="back">Back</button>
+      <div class="card" id="card" style="grid-column:2">FMSort</div>
+      <span class="count" id="count" aria-live="polite"></span>
+    </div>
+  </form>
+</main>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const PATHS = {
+    up: ['welcome', 'email', 'password', 'name', 'first', 'done'],
+    in: ['welcome', 'email', 'password', 'done'],
+    code: ['welcome', 'code', 'password', 'done'],
+    local: ['welcome', 'done'],
+  };
+  const sleeves = [...document.querySelectorAll('.sleeve')];
+  const form = $('#crate');
+  const val = id => $('#' + id).value.trim();
+  let path = 'up', at = 0;
+
+  // Each check returns what to fix, or an empty string.
+  const CHECKS = {
+    code: () => val('code') ? '' : 'Enter the code you were given.',
+    email: () => /^\S+@\S+\.\S+$/.test(val('email')) ? '' : 'Enter a full email address, like you@example.com.',
+    password: () => {
+      const n = $('#password').value.length;
+      if (path === 'in') return n ? '' : 'Enter your password.';
+      return n >= 8 ? '' : `Use at least 8 characters. You have ${n}.`;
+    },
+    name: () => val('name') ? '' : 'Enter a name.',
+    first: () => val('first') ? '' : 'Name the crate, or pick a suggestion.',
+  };
+
+  const say = (step, text) => {
+    const input = $('#' + step);
+    input.closest('.field').classList.toggle('bad', !!text);
+    input.setAttribute('aria-invalid', String(!!text));
+    $(`#${step}-m`).textContent = text || (step === 'password' && path !== 'in' ? 'At least 8 characters.' : '');
+  };
+
+  const label = () => {
+    const step = PATHS[path][at];
+    const name = val('name');
+    $('#card').textContent = path === 'up' && at > 0 ? (val('first') || (name ? `${name}’s crate` : 'Your crate')) : 'FMSort';
+    if (step === 'password') $('#who').textContent = path === 'code' ? 'It replaces your old one.' : `For ${val('email')}`;
+  };
+
+  const show = focus => {
+    const steps = PATHS[path], step = steps[at];
+    for (const s of sleeves) {
+      const i = steps.indexOf(s.dataset.step), n = i - at;
+      s.dataset.at = i < 0 ? 'off' : n < 0 ? 'gone' : n ? 'behind' : 'front';
+      s.style.setProperty('--n', Math.min(Math.max(n, 0), 4));
+      s.inert = n !== 0 || i < 0;
+    }
+    for (const el of document.querySelectorAll('[data-up],[data-in]')) {
+      const t = el.dataset[path]; if (t) el.textContent = t;
+    }
+    for (const el of document.querySelectorAll('[data-only]')) el.hidden = el.dataset.only !== path;
+    $('#password').autocomplete = path === 'in' ? 'current-password' : 'new-password';
+    if (CHECKS[step]) say(step, '');
+    $('#back').hidden = at === 0;
+    const total = steps.length - 2;
+    $('#count').textContent = at > 0 && step !== 'done' ? `${at} of ${total}` : '';
+    if (step === 'done') {
+      const made = path === 'up';
+      $('#back').hidden = path !== 'local';
+      $('#done-h').textContent = made ? `${val('first')} is ready to fill` : path === 'in' ? 'You’re signed in' : path === 'code' ? 'Your new password is set' : 'Your library stays on this device';
+      $('#done-p').textContent = made ? `Your account is set up, ${val('name')}. Search for a record and file it here.` : path === 'local' ? 'Create an account whenever you want to keep it somewhere safer.' : 'Your crates are where you left them.';
+      $('#open-m').textContent = '';
+    }
+    label();
+    if (step === 'done') { $('#password').value = ''; $('#code').value = ''; }
+    if (focus) {
+      const front = sleeves.find(s => s.dataset.at === 'front');
+      (front.querySelector('input') || front.querySelector('h2')).focus({ preventScroll: true });
+    }
+  };
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const step = PATHS[path][at], problem = CHECKS[step] && CHECKS[step]();
+    if (problem) { say(step, problem); $('#' + step).focus({ preventScroll: true }); return; }
+    if (at < PATHS[path].length - 1) { at++; show(true); }
+  });
+  form.addEventListener('click', e => {
+    const b = e.target.closest('[data-path]');
+    if (b) { path = b.dataset.path; at = 1; show(true); }
+  });
+  form.addEventListener('input', e => { if (CHECKS[e.target.id]) say(e.target.id, ''); label(); });
+  const back = () => {
+    if (path === 'code' && at === 1) path = 'in'; // the code step opens from the sign-in email step
+    else if (--at === 0) path = 'up';
+    show(true);
+  };
+  $('#back').addEventListener('click', back);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#back').hidden) back(); });
+  $('.ideas').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b) { $('#first').value = b.textContent; say('first', ''); label(); }
+  });
+  $('#peek').addEventListener('click', e => {
+    const on = $('#password').type === 'password';
+    $('#password').type = on ? 'text' : 'password';
+    e.currentTarget.textContent = on ? 'Hide' : 'Show';
+    e.currentTarget.setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+  });
+  $('#open').addEventListener('click', () => { $('#open-m').textContent = 'The real page opens the library here.'; });
+  show(false);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+/* Former modals drawn inside the Index drawer: the window's own box, overlay and header give way to the drawer's */
+.ix-subpage { padding: 2px 8px 8px; }
+.ix-subpage > .ov { display: none !important; }
+.ix-subpage .dlg,
+.ix-subpage .dlg:not(.command-palette-dialog),
+.ix-subpage .node-edit-modal-dialog {
+  position: static !important;
+  left: auto; top: auto;
+  transform: none !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  z-index: auto !important;
+  animation: none !important;
+}
+/* The drawer header carries the title and Back */
+.ix-subpage .dlg > div:first-child:has(> .dlg-close),
+.ix-subpage .dlg > div:first-child:has(.dlg-title):has(.dlg-close) { display: none !important; }
+.ix-subpage .dlg-close { display: none !important; }
+.ix-subpage .dlg label { font-size: 12px; }
+.ix-subpage .dlg input[type='text'],
+.ix-subpage .dlg input[type='search'],
+.ix-subpage .dlg input[type='number'],
+.ix-subpage .dlg select,
+.ix-subpage .dlg textarea { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 640px) {
+  .ix-subpage .dlg input[type='text'],
+  .ix-subpage .dlg input[type='search'],
+  .ix-subpage .dlg select,
+  .ix-subpage .dlg textarea { font-size: 16px; }
+}
+.ix-subpage .trm-close { display: none !important; }
+.ix-subpage .trm.track-review-modal { width: auto !important; }
+.ix-subpage[hidden] { display: none !important; }
+/* Did you know (and other overlay drawers) drawn in place */
+.overlay-drawer.is-inline {
+  position: static !important;
+  width: auto !important;
+  max-height: none !important;
+  margin: 0;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+  display: flex;
+  flex-direction: column;
+}
+.overlay-drawer.is-inline .overlay-drawer-body { overflow: visible; padding-left: 0; padding-right: 0; }
+.overlay-drawer.is-inline .overlay-drawer-footer { padding-left: 0; padding-right: 0; }
+.overlay-drawer-inline-bar { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.overlay-drawer-inline-gap { flex: 1; }

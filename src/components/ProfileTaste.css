@@ -1,0 +1,41 @@
+/* ==== Taste match (ProfileTaste.tsx): the profile header badge, the Taste tab (on the overview's
+   po-* cards) and the "People with your taste" Index page (on ix-* rows). ==== */
+.tm-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 3px 9px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.08);
+  color: #e0f2fe;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.tm-badge b { font-weight: 600; color: #fafafa; }
+.tm-badge svg { color: #38bdf8; flex-shrink: 0; }
+.tm-badge:hover { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); }
+.tm-badge.is-muted { border-color: rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); color: #a1a1aa; }
+.tm-badge.is-muted svg { color: #71717a; }
+.tm-badge:focus-visible, .tm-row.is-link:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px; }
+
+.tm-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.tm-row.is-link { cursor: pointer; }
+.tm-scores { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.tm-score { display: inline-flex; align-items: center; gap: 3px; font-family: 'JetBrains Mono', 'Geist Mono', monospace; font-weight: 600; color: #e4e4e7; white-space: nowrap; }
+.tm-who { font-family: inherit; font-weight: 500; font-size: 10px; color: #71717a; }
+.tm-pick { color: #f59e0b; }
+
+.tm-summary { display: flex; flex-direction: column; gap: 4px; }
+.tm-big { font-size: 34px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tm-big.is-muted { font-size: 16px; font-weight: 600; color: #e4e4e7; }
+.tm-word { font-size: 12.5px; font-weight: 600; color: #e4e4e7; }
+.tm-message { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.tm-message p { margin: 0; font-size: 13px; color: #a1a1aa; }
+
+.tm-foot { display: flex; align-items: center; gap: 5px; margin: 10px 8px 0; font-size: 11px; color: #52525b; }

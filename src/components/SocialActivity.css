@@ -1,0 +1,95 @@
+/* Friends' ratings strip and the Activity page (SocialActivity.tsx). Compact, like the Index. */
+
+/* Strip in the page header */
+.fr-strip {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 6px; max-width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; background: rgba(255, 255, 255, 0.04);
+  color: #a1a1aa; font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.fr-strip:hover { background: rgba(255, 255, 255, 0.08); color: #d4d4d8; }
+.fr-strip:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+.fr-faces { display: inline-flex; }
+.fr-faces > * { box-shadow: 0 0 0 2px #121214; border-radius: 50%; }
+.fr-faces > * + * { margin-left: -6px; }
+.fr-text { overflow: hidden; text-overflow: ellipsis; }
+.fr-label { color: #d4d4d8; font-weight: 600; }
+.fr-dot { margin: 0 5px; color: #52525b; }
+.fr-text b { color: #f3a87b; font-weight: 600; }
+
+/* Its list */
+.fr-pop {
+  position: fixed; z-index: 10050; width: min(300px, calc(100vw - 16px)); max-height: min(360px, 60vh); overflow-y: auto;
+  padding: 4px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 10px;
+  background: rgba(18, 18, 20, 0.98); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  animation: frPopIn 0.14s ease;
+}
+@keyframes frPopIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.fr-pop-label { margin: 0; padding: 4px 8px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #71717a; }
+.fr-pop-list { list-style: none; margin: 0; padding: 0; }
+.fr-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+}
+.fr-row:hover { background: rgba(255, 255, 255, 0.05); }
+.fr-row:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px; }
+.fr-row-name { flex: 1; min-width: 0; color: #e4e4e7; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr-row-pick { display: inline-flex; align-items: center; gap: 2px; color: #f3a87b; font-size: 10.5px; flex-shrink: 0; }
+.fr-row-rating { color: #fafafa; font-size: 12px; flex-shrink: 0; }
+.fr-row-approx { color: #71717a; margin-left: 1px; }
+.fr-row-date { width: 46px; text-align: right; color: #71717a; font-size: 10.5px; flex-shrink: 0; }
+
+/* Header placement */
+.hero-main-right.has-friends { flex-direction: column; align-items: flex-end; gap: 10px; }
+.track-review-friends { display: flex; justify-content: flex-start; margin-top: 10px; }
+@media (max-width: 640px) {
+  .hero-main-right.has-friends { align-items: flex-start; }
+}
+
+/* Activity page */
+.af-signin { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 8px 6px; }
+.af-signin .ix-intro { padding: 0; }
+.af-list { list-style: none; margin: 0; padding: 0; }
+.af-digest + .af-digest { border-top: 1px solid rgba(255, 255, 255, 0.04); }
+.af-head { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 0; }
+.af-who {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 8px; flex-shrink: 0; max-width: 45%;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.af-who:hover { background: rgba(255, 255, 255, 0.05); }
+.af-who-name { font-size: 12.5px; font-weight: 600; color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.af-toggle {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-radius: 6px;
+  background: transparent; color: #a1a1aa; font: inherit; font-size: 11.5px; cursor: pointer; text-align: left;
+}
+.af-toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); }
+.af-toggle:disabled { cursor: default; }
+.af-summary { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.af-covers { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.af-day { color: #71717a; font-size: 10.5px; flex-shrink: 0; }
+.af-chevron { color: #52525b; flex-shrink: 0; transition: transform 0.15s ease; }
+.af-digest.is-open .af-chevron { transform: rotate(90deg); }
+.af-lines { list-style: none; margin: 0 0 4px; padding: 0 0 0 18px; }
+.af-line-btn {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+}
+.af-line-btn:hover { background: rgba(255, 255, 255, 0.05); }
+.af-line-btn:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px; }
+.af-kind { display: inline-flex; color: #52525b; flex-shrink: 0; }
+.af-kind.is-standout { color: #f3a87b; }
+.af-kind.is-rated { color: #fbbf24; }
+.af-verb { color: #71717a; flex-shrink: 0; font-size: 11.5px; }
+.af-name { min-width: 0; color: #e4e4e7; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+.af-sub { flex: 1; min-width: 0; color: #71717a; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.af-rating { margin-left: auto; color: #f3a87b; font-size: 11.5px; flex-shrink: 0; }
+.af-note {
+  margin: -2px 8px 4px 51px; font-size: 11.5px; line-height: 1.45; color: #a1a1aa;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.af-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 8px 4px 51px; }
+.af-chip {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 9px;
+  background: rgba(56, 189, 248, 0.1); color: #7dd3fc; font-size: 10.5px; white-space: nowrap;
+}
+.af-more { display: flex; justify-content: center; padding: 6px 0 8px; }
+.track-review-friends:empty, .hero-main-right:empty { display: none; }

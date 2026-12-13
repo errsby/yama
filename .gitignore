@@ -1,0 +1,64 @@
+# dependencies (bun install)
+node_modules
+
+# output
+out
+dist
+*.tgz
+
+# code coverage
+coverage
+*.lcov
+
+# logs
+logs
+_.log
+report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
+
+# dotenv environment variable files
+.env
+.env.development.local
+.env.test.local
+.env.production.local
+.env.local
+
+# caches
+.eslintcache
+.cache
+*.tsbuildinfo
+
+# IntelliJ based IDEs
+.idea
+
+# Finder (MacOS) folder config
+.DS_Store
+
+# Local SQLite Database
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.bak
+data/exports/
+*.db
+*.db-wal
+*.db-shm
+
+# Yama: never commit data, builds or secrets
+data/
+dist/
+dist.next/
+dist.old/
+undefined/
+scratch/
+server.log
+*.p8
+*.pem
+*.key
+.env.*
+!.env.example
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab

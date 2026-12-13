@@ -1,0 +1,641 @@
+/* =========================================================================
+   Design cohesion pass (2026-12-13)
+   Brings the older dialogs, drawers and sliders, and the top-right header
+   controls, in line with the newer look: the Index / library drawers,
+   AppDialog, and the boxless profile overview. Restyle only: no behaviour
+   lives here. Loaded after index.css (src/main.tsx), so equal selectors win.
+   ========================================================================= */
+
+:root {
+  --yc-surface: #121216;
+  --yc-sheet: #0e0e12;
+  --yc-line: rgba(255, 255, 255, 0.07);
+  --yc-line-strong: rgba(255, 255, 255, 0.12);
+  --yc-fill: rgba(255, 255, 255, 0.04);
+  --yc-fill-hover: rgba(255, 255, 255, 0.08);
+  --yc-label: #71717a;
+  --yc-text: #e4e4e7;
+  --yc-accent: #38bdf8;
+}
+
+/* ---------- Old dialogs (.ov + .dlg) ---------- */
+.ov {
+  background: rgba(0, 0, 0, 0.66);
+  animation: ycFade 0.14s ease;
+}
+
+.dlg:not(.command-palette-dialog) {
+  background: var(--yc-surface);
+  border: 1px solid var(--yc-line-strong);
+  border-radius: 12px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+  color: var(--yc-text);
+  animation: ycDlgRise 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ycFade {
+  from { opacity: 0; }
+}
+
+/* .dlg is centred with translateX(-50%), so the rise keeps it */
+@keyframes ycDlgRise {
+  from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+
+.dlg-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fafafa;
+  letter-spacing: -0.005em;
+}
+
+.dlg-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #a1a1aa;
+}
+
+.dlg-close:hover {
+  background: var(--yc-fill-hover);
+  color: #fafafa;
+}
+
+/* Footer buttons: the AppDialog button look. Only plain buttons (no class, no inline style),
+   so chips, pickers and icon buttons that style themselves are left alone. */
+.dlg button:not([class]):not([style]),
+.dlg button.p:not([style]),
+.dlg button.danger:not([style]),
+.sheet button:not([class]):not([style]),
+.sheet button.p:not([style]) {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+
+.dlg button:not([class]):not([style]),
+.sheet button:not([class]):not([style]) {
+  color: #d4d4d8;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--yc-line-strong);
+}
+
+.dlg button:not([class]):not([style]):hover:not(:disabled),
+.sheet button:not([class]):not([style]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fafafa;
+}
+
+.dlg button.p:not([style]),
+.sheet button.p:not([style]) {
+  background: #fafafa;
+  border-color: #fafafa;
+  color: #09090b;
+}
+
+.dlg button.p:not([style]):hover:not(:disabled),
+.sheet button.p:not([style]):hover:not(:disabled) {
+  background: #e4e4e7;
+}
+
+.dlg button.danger:not([style]) {
+  background: rgba(220, 38, 38, 0.1);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
+
+.dlg button.danger:not([style]):hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.2);
+}
+
+/* The crate thumbnail block in New/Edit folder: lighter, like the profile rail */
+.dlg .crate-art-picker {
+  background: transparent;
+  border-color: var(--yc-line);
+}
+
+/* ---------- Side sheets (.sheet: track editor, album review) ---------- */
+.sheet {
+  background: var(--yc-sheet);
+  border-left: 1px solid var(--yc-line);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.6);
+  animation: ycSheetIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ycSheetIn {
+  from { transform: translateX(24px); opacity: 0; }
+}
+
+.sheet dl {
+  gap: 0;
+  margin: 12px 0;
+}
+
+.sheet dt,
+.sheet dd {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--yc-line);
+}
+
+.sheet dt {
+  font-size: 11px;
+  color: var(--yc-label);
+}
+
+/* Album review drawer: sections split by thin lines instead of boxes */
+.review-section-card {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--yc-line);
+  border-radius: 0;
+  padding: 12px 2px 4px;
+}
+
+.review-section-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--yc-label);
+}
+
+.review-section-label svg {
+  opacity: 0.9;
+}
+
+/* ---------- Sliders: thin track, round thumb (rating criteria) ---------- */
+.review-criterion-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  accent-color: auto;
+}
+
+.review-criterion-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.review-criterion-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.review-criterion-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.review-criterion-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fafafa;
+  border: 0;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease;
+}
+
+.review-criterion-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fafafa;
+  border: 0;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+.review-criterion-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.review-criterion-slider:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Header: filter search ---------- */
+.header-filter-box {
+  height: 32px;
+  gap: 7px;
+  padding: 0 6px 0 10px;
+  background: rgba(18, 18, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+}
+
+.header-filter-box:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.header-filter-box:focus-within {
+  background: rgba(18, 18, 22, 0.85);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+}
+
+.header-filter-box:focus-within .header-filter-icon {
+  color: var(--yc-accent);
+}
+
+.header-filter-icon {
+  transition: color 0.15s ease;
+}
+
+.header-filter-kbd {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  color: #71717a;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+  transition: opacity 0.15s ease;
+}
+
+.header-filter-box:focus-within .header-filter-kbd {
+  opacity: 0;
+}
+
+.header-filter-clear-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+.header-filter-clear-btn:hover {
+  background: var(--yc-fill-hover);
+}
+
+/* ---------- Header: Add Music ----------
+   Same glass, height and border as the filter box beside it; the accent lives only in the + icon,
+   so the button reads as a header control and not as the loudest thing on the page. */
+.header-add-music-btn {
+  height: 32px;
+  gap: 6px;
+  padding: 0 7px 0 9px;
+  background: rgba(18, 18, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  color: var(--yc-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.header-add-music-btn svg:first-child {
+  color: var(--yc-accent);
+}
+
+.header-add-music-btn:hover {
+  background: rgba(28, 28, 34, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.header-add-music-btn.active {
+  background: rgba(28, 28, 34, 0.85);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.header-add-music-btn:focus-visible {
+  outline: 2px solid var(--yc-accent);
+  outline-offset: 2px;
+}
+
+/* The shortcut chip matches the filter box's */
+.header-add-music-btn .header-kbd {
+  font-size: 9.5px;
+  color: #71717a;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.header-add-music-btn .header-add-music-arrow {
+  color: #71717a;
+  transition: transform 0.18s ease, color 0.15s ease;
+}
+
+.header-add-music-btn:hover .header-add-music-arrow,
+.header-add-music-btn.active .header-add-music-arrow {
+  color: #a1a1aa;
+}
+
+/* The menu: an Index panel (28px rows, grey icons that light up, one-line descriptions) */
+.add-music-dropdown {
+  width: 264px;
+  padding: 4px;
+  gap: 0;
+  background: var(--yc-surface);
+  border: 1px solid var(--yc-line-strong);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  animation: yc-pop 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.add-music-head {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--yc-label);
+}
+
+.add-music-option {
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 5px 8px;
+  border-radius: 5px;
+}
+
+.add-music-option:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.add-music-option:focus-visible {
+  outline: 2px solid var(--yc-accent);
+  outline-offset: -2px;
+}
+
+.add-music-icon,
+.add-music-icon.is-import,
+.add-music-icon.is-manual {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 0;
+  background: none;
+  color: #a1a1aa;
+  transition: color 0.15s ease;
+}
+
+.add-music-option:hover .add-music-icon {
+  color: var(--yc-accent);
+}
+
+.add-music-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.add-music-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--yc-text);
+}
+
+.add-music-title .header-kbd {
+  font-size: 9.5px;
+  color: #71717a;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.add-music-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: #71717a;
+}
+
+@keyframes yc-pop {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Header: profile button with a hero preview ----------
+   A 32px control like its neighbours: the avatar fills it, inside a thin accent ring. No glow at rest;
+   hover brings a faint halo in the accent colour. */
+.hpb-wrap {
+  --hpb-accent: #38bdf8;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.header-profile-btn.hpb {
+  gap: 8px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.header-profile-btn.hpb:hover,
+.header-profile-btn.hpb.active {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.header-profile-btn.hpb:focus-visible {
+  outline: 2px solid var(--hpb-accent);
+  outline-offset: 2px;
+}
+
+.hpb-ring {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 1.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hpb-accent) 70%, rgba(255, 255, 255, 0.2));
+  box-shadow: none;
+  transition: background 0.15s ease, box-shadow 0.2s ease;
+}
+
+.hpb-ring > * {
+  border: 1.5px solid #121216;
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+
+.header-profile-btn.hpb:hover .hpb-ring,
+.header-profile-btn.hpb.active .hpb-ring {
+  background: var(--hpb-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hpb-accent) 18%, transparent);
+}
+
+/* Wide screens: the name joins the avatar in a glass pill like the filter box */
+.hpb-name {
+  display: none;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--yc-text);
+}
+
+@media (min-width: 1680px) {
+  .header-profile-btn.hpb {
+    padding: 0 12px 0 2px;
+    background: rgba(18, 18, 22, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+
+  .header-profile-btn.hpb:hover,
+  .header-profile-btn.hpb.active {
+    background: rgba(28, 28, 34, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .header-profile-btn.hpb:hover .hpb-ring,
+  .header-profile-btn.hpb.active .hpb-ring {
+    box-shadow: none;
+  }
+
+  .hpb-name {
+    display: inline;
+  }
+}
+
+/* The preview: an Index panel with the accent as a soft wash at the top */
+.hpb-preview {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 240px;
+  overflow: hidden;
+  background: var(--yc-surface);
+  border: 1px solid var(--yc-line-strong);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transform-origin: top right;
+  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+}
+
+/* Shown on hover (after a short pause) and on keyboard focus; never on touch screens */
+@media (hover: hover) {
+  .hpb-wrap:hover .hpb-preview {
+    transition-delay: 0.25s;
+  }
+
+  .hpb-wrap:hover .hpb-preview,
+  .hpb-wrap:has(.hpb:focus-visible) .hpb-preview {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+  }
+}
+
+.hpb-preview-banner {
+  height: 40px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hpb-accent) 38%, #121216), #121216);
+}
+
+.hpb-preview-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 0 12px 4px;
+}
+
+.hpb-ring.is-big {
+  margin-top: -24px;
+  margin-bottom: 8px;
+  padding: 2px;
+  background: var(--hpb-accent);
+  box-shadow: none;
+}
+
+.hpb-ring.is-big > * {
+  border-width: 3px;
+}
+
+.hpb-preview-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fafafa;
+}
+
+.hpb-preview-handle {
+  font-size: 12px;
+  color: #a1a1aa;
+}
+
+.hpb-preview-bio {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #d4d4d8;
+}
+
+/* The click hint reads as the panel's one row */
+.hpb-preview-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% + 16px);
+  height: 28px;
+  margin: 10px -8px 0;
+  padding: 0 8px;
+  border-top: 1px solid var(--yc-line);
+  font-size: 11.5px;
+  color: var(--yc-label);
+}
+
+/* Phones: tighter controls, the shortcut chip hidden */
+@media (max-width: 640px) {
+  .header-filter-kbd,
+  .header-add-music-btn .header-kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov,
+  .dlg,
+  .sheet,
+  .hpb-preview {
+    animation: none;
+    transition: none;
+  }
+}

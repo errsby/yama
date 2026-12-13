@@ -1,0 +1,53 @@
+/* Track review window (V): the page-tabs look. A header with the cover and facts, then open sections
+   with small grey headings split by thin lines, no boxes. */
+.trm.track-review-modal { width: min(520px, 94%); padding: 18px 20px 16px; }
+.trm .track-review-modal-head { align-items: flex-start; margin-bottom: 16px; }
+.trm-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.trm-id > :first-child { flex-shrink: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.trm .track-review-modal-title { font-size: 16px; font-weight: 650; }
+.trm .track-review-modal-sub { font-size: 12.5px; margin-top: 2px; }
+.trm-meta { margin-top: 3px; font-size: 11.5px; color: #71717a; font-variant-numeric: tabular-nums; }
+.trm-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #a1a1aa;
+}
+.trm-close:hover { background: rgba(255, 255, 255, 0.06); color: #fafafa; }
+.trm-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-bottom: 8px; }
+.trm-h h3 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #8b8b94; }
+.trm .track-review-score-bar { padding: 0; background: transparent; border: 0; border-radius: 0; }
+.trm .track-review-friends { margin-top: 10px; }
+.trm .track-review-friends:empty { display: none; }
+.trm-sec { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.trm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+@media (max-width: 640px) {
+  .trm.track-review-modal { padding: 16px 14px 14px; }
+  .trm-close { width: 40px; height: 40px; }
+}
+
+.trm-report {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mu, #a1a1aa);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.trm-report:hover,
+.trm-report:focus-visible {
+  color: #e4e4e7;
+}
+
+/* "Send to a friend" beside "Report a problem" */
+.trm-send { display: inline-flex; align-items: center; gap: 4px; }

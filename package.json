@@ -1,0 +1,38 @@
+{
+  "name": "fmsort",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun run server/index.ts",
+    "dev": "bun run server/index.ts",
+    "dev:server": "bun run --watch server/index.ts",
+    "curator": "bun run server/curator.ts",
+    "dev:curator": "bun run --watch server/curator.ts",
+    "dev:client": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "accounts": "bun run server/accountsCli.ts",
+    "migrate": "bun run server/migrations/runner.ts",
+    "export:db": "bun run server/exportMigration.ts",
+    "sync:mb": "bun run server/importers/runMbSync.ts",
+    "harvest:fast": "bun run server/importers/runFastHarvest.ts",
+    "test": "node --test tests/*.test.ts",
+    "test:catalog": "node --test tests/catalogDb.test.ts",
+    "test:migration": "node --test tests/exportAndMigration.test.ts",
+    "heal": "bun run server/heal/cli.ts"
+  },
+  "dependencies": {
+    "boring-avatars": "^2.0.4",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

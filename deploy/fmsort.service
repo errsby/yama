@@ -1,0 +1,18 @@
+[Unit]
+Description=FMSort Music Library & Curator Server (:3001 & :3002)
+After=network.target
+
+[Service]
+Type=simple
+User=err
+Group=err
+WorkingDirectory=/home/err/fmsort
+EnvironmentFile=-/home/err/fmsort/.env
+Environment=DISABLE_IN_PROCESS_ENRICHER=true
+ExecStart=/home/err/.bun/bin/bun run server/index.ts
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

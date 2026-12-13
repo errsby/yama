@@ -1,0 +1,73 @@
+/* Index › Settings › Playback */
+.pb-page .pb-order {
+  list-style: none;
+  margin: 2px 8px 4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pb-order-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 12px;
+  color: #e4e4e7;
+}
+.pb-order-item.is-unlinked { color: #71717a; }
+.pb-order-num { width: 14px; font-variant-numeric: tabular-nums; color: #71717a; font-size: 11px; text-align: right; }
+.pb-order-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-order-state { font-size: 10.5px; color: #71717a; white-space: nowrap; }
+.pb-order-moves { display: inline-flex; gap: 2px; }
+.pb-move {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+}
+.pb-move:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #f4f4f5; }
+.pb-move:disabled { opacity: 0.3; cursor: default; }
+.pb-move:focus-visible { outline: 2px solid rgba(56, 189, 248, 0.6); outline-offset: 1px; }
+.pb-page .pb-note a { color: #a1a1aa; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.pb-page .pb-note a:hover { color: #e4e4e7; }
+.pb-page .pb-note svg { vertical-align: -1px; }
+.pb-inline-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #a1a1aa;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.pb-page > .page-feedback:first-child { margin: 6px 8px 2px; }
+
+@media (pointer: coarse) {
+  .pb-order-item { height: 38px; }
+  .pb-move { width: 34px; height: 30px; }
+}
+
+/* The player: where a track plays from, and a quiet note when your first choice didn't have it */
+.fmd-source-note {
+  font-size: 9.5px;
+  color: #71717a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 3 auto;
+  max-width: 45%;
+}
+.fmd-tier-badge.is-spotify { color: #4ade80; }
+.fmd-tier-badge.is-apple { color: #fb7185; }

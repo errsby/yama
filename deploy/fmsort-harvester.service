@@ -1,0 +1,16 @@
+[Unit]
+Description=FMSort Continuous World Catalog Harvester (4x Turbo)
+After=network.target fmsort.service
+
+[Service]
+Type=simple
+User=err
+Group=err
+WorkingDirectory=/home/err/fmsort
+EnvironmentFile=-/home/err/fmsort/.env
+ExecStart=/home/err/.bun/bin/bun run server/importers/runFastHarvest.ts --concurrency 2 --interval 1200 --album-details 3
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,96 @@
+/* Account window (AccountModal.tsx). Layout comes from PageShell.css. */
+.account-role {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #a1a1aa;
+}
+
+.account-role.is-administrator {
+  border-color: rgba(243, 168, 123, 0.45);
+  color: #f3a87b;
+}
+
+.account-role.is-curator {
+  border-color: rgba(134, 239, 172, 0.35);
+  color: #86efac;
+}
+
+.account-role.is-elevated {
+  color: #e4e4e7;
+}
+
+.account-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: #a1a1aa;
+}
+
+.account-field input,
+.account-field select {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.account-form > button {
+  align-self: end;
+  justify-self: start;
+}
+
+.account-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.account-controls select,
+.account-controls button {
+  font-size: 11.5px;
+}
+
+.account-person {
+  padding: 12px 0;
+}
+
+.account-person + .account-person {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.account-person .page-row {
+  padding: 0;
+}
+
+.account-person.is-suspended .page-row-text {
+  opacity: 0.55;
+}
+
+@media (max-width: 680px) {
+  .account-form {
+    grid-template-columns: 1fr;
+  }
+
+  .account-person .page-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .account-controls {
+    justify-content: flex-start;
+  }
+}

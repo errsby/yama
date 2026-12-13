@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YamaFM Catalog Search</title>
+<style>
+  :root { --bg:#0b0b0d; --panel:#131316; --line:#232328; --fg:#f4f4f5; --mu:#a1a1aa; --dim:#71717a; --acc:#818cf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.4 Inter, system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:2; background:rgba(11,11,13,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:14px 22px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { margin:0; font-size:15px; font-weight:650; white-space:nowrap; }
+  h1 span { color:var(--dim); font-weight:500; }
+  .search { flex:1; min-width:220px; position:relative; }
+  .search input { width:100%; background:var(--panel); border:1px solid var(--line); border-radius:9px; color:var(--fg); font:inherit; font-size:15px; padding:10px 14px; outline:none; }
+  .search input:focus { border-color:var(--acc); }
+  .meta { color:var(--dim); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  main { padding:18px 22px 60px; max-width:1400px; margin:0 auto; }
+  .cols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px; }
+  @media (max-width: 900px) { .cols { grid-template-columns:1fr; } }
+  section { min-width:0; }
+  section h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--mu); margin:0 0 8px; font-weight:600; }
+  .row { display:flex; gap:10px; align-items:center; padding:7px 8px; border-radius:8px; cursor:pointer; min-width:0; }
+  .row:hover, .row:focus-visible { background:var(--panel); outline:none; }
+  .row img, .ph { width:40px; height:40px; border-radius:6px; object-fit:cover; background:#1c1c21; flex:none; }
+  .row.artist img, .row.artist .ph { border-radius:50%; }
+  .txt { min-width:0; flex:1; }
+  .t { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:550; }
+  .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--mu); font-size:12px; }
+  .tag { font-size:10px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-left:6px; font-weight:500; }
+  .empty { color:var(--dim); padding:8px; }
+  .back { background:none; border:1px solid var(--line); color:var(--mu); border-radius:7px; padding:5px 10px; cursor:pointer; font:inherit; font-size:12px; margin-bottom:14px; }
+  .back:hover { color:var(--fg); }
+  .hero { display:flex; gap:18px; align-items:flex-end; margin-bottom:20px; }
+  .hero img, .hero .ph { width:132px; height:132px; border-radius:10px; }
+  .hero.artist img, .hero.artist .ph { border-radius:50%; }
+  .hero h2 { margin:2px 0 6px; font-size:28px; line-height:1.1; }
+  .hero > div:last-child { min-width:0; }
+  .hero h2 { overflow-wrap:anywhere; }
+  @media (max-width: 600px) { .hero img, .hero .ph { width:84px; height:84px; } .hero h2 { font-size:22px; } .grid { grid-template-columns:repeat(auto-fill, minmax(120px,1fr)); } td.isrc, th.isrc { display:none; } }
+  .kind { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--acc); font-weight:600; }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; }
+  td, th { padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  th { color:var(--mu); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  td.n, th.n { width:52px; color:var(--dim); text-align:right; font-variant-numeric:tabular-nums; }
+  td.len, th.len { width:76px; text-align:right; font-variant-numeric:tabular-nums; color:var(--mu); }
+  td.isrc, th.isrc { width:150px; font-family:ui-monospace, monospace; font-size:12px; color:var(--mu); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:14px; }
+  .card { cursor:pointer; min-width:0; }
+  .card img, .card .ph { width:100%; height:auto; aspect-ratio:1; border-radius:8px; display:block; margin-bottom:6px; }
+  .card:hover .t { color:var(--acc); }
+  .hint { color:var(--dim); text-align:center; margin-top:70px; }
+  .hint code { background:var(--panel); border:1px solid var(--line); border-radius:5px; padding:1px 6px; color:var(--mu); }
+</style>
+</head>
+<body>
+<header>
+  <h1>YamaFM Catalog <span>search</span></h1>
+  <div class="search"><input id="q" type="search" placeholder="Artist, album, track or ISRC…" autocomplete="off" autofocus></div>
+  <div class="meta" id="meta"></div>
+</header>
+<main id="main"></main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const img = (src, cls = '') => src ? `<img class="${cls}" src="${esc(src)}" loading="lazy" alt="" onerror="this.outerHTML='<div class=&quot;ph ${cls}&quot;></div>'">` : `<div class="ph ${cls}"></div>`;
+const dur = s => { s = Math.round(s || 0); if (!s) return ''; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const num = n => Number(n || 0).toLocaleString();
+const api = p => fetch(p).then(r => r.ok ? r.json() : null);
+let stats = null;
+api('/api/stats').then(s => { stats = s; if (!location.hash) home(); });
+
+function home() {
+  $('#meta').textContent = '';
+  $('#main').innerHTML = `<p class="hint">${stats ? `${num(stats.artists)} artists · ${num(stats.albums)} releases · ${num(stats.recordings)} recordings` : ''}<br><br>
+    Search above, or use the JSON API: <code>/api/search?q=</code> <code>/api/artist/:id</code> <code>/api/album/:id</code></p>`;
+}
+
+let seq = 0, timer = 0;
+async function search(q) {
+  const mine = ++seq;
+  if (!q.trim()) { home(); return; }
+  const t0 = performance.now();
+  const r = await api(`/api/search?q=${encodeURIComponent(q)}&limit=20`);
+  if (mine !== seq || !r) return;
+  $('#meta').textContent = `${r.elapsedMs} ms in database · ${Math.round(performance.now() - t0)} ms total`;
+  const list = (items, f) => items.length ? items.map(f).join('') : '<div class="empty">No matches</div>';
+  $('#main').innerHTML = `<div class="cols">
+    <section><h2>Artists</h2>${list(r.artists, a => `<div class="row artist" tabindex="0" data-go="artist/${encodeURIComponent(a.id)}">${img(a.thumb)}
+      <div class="txt"><div class="t">${esc(a.name)}</div><div class="s">${esc([a.disambiguation, a.origin].filter(Boolean).join(' · ') || `${num(a.nb_album)} releases`)}</div></div></div>`)}</section>
+    <section><h2>Releases</h2>${list(r.albums, a => `<div class="row" tabindex="0" data-go="album/${encodeURIComponent(a.id)}">${img(a.thumb)}
+      <div class="txt"><div class="t">${esc(a.title)}<span class="tag">${esc(a.record_type)}</span></div><div class="s">${esc(a.artist)}${a.year ? ' · ' + a.year : ''}${a.format ? ' · ' + esc(a.format) : ''}</div></div></div>`)}</section>
+    <section><h2>Tracks</h2>${list(r.tracks, t => `<div class="row" tabindex="0" data-go="search/${encodeURIComponent(t.artist + ' ' + t.album)}">${img(t.cover)}
+      <div class="txt"><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}${t.duration ? ' · ' + dur(t.duration) : ''}</div></div></div>`)}</section>
+  </div>`;
+}
+
+async function artist(id) {
+  $('#main').innerHTML = '<p class="hint">Loading…</p>';
+  const a = await api(`/api/artist/${encodeURIComponent(id)}`);
+  if (!a) { $('#main').innerHTML = '<p class="hint">Artist not found.</p>'; return; }
+  const prof = await api(`/api/artist-profile/${encodeURIComponent(a.name)}`);
+  $('#meta').textContent = '';
+  $('#main').innerHTML = `<button class="back" onclick="history.back()">← Back</button>
+    <div class="hero artist">${img(a.picture)}<div><div class="kind">Artist</div><h2>${esc(a.name)}</h2>
+      <div class="s">${esc([prof?.disambiguation, prof?.origin, prof?.yearsActive].filter(Boolean).join(' · '))}</div>
+      <div class="s">${num(a.albums.length)} releases · ${num(a.topTracks.length)} songs shown${prof?.genres?.length ? ' · ' + esc(prof.genres.slice(0, 4).join(', ')) : ''}</div></div></div>
+    <section><h2>Releases</h2><div class="grid">${a.albums.map(al => `<div class="card" tabindex="0" data-go="album/${encodeURIComponent(al.id)}">${img(al.thumb)}
+      <div class="t">${esc(al.title)}</div><div class="s">${al.year || '—'} · ${esc(al.record_type)}</div></div>`).join('')}</div></section>`;
+}
+
+async function album(id) {
+  $('#main').innerHTML = '<p class="hint">Loading…</p>';
+  const a = await api(`/api/album/${encodeURIComponent(id)}`);
+  if (!a) { $('#main').innerHTML = '<p class="hint">Release not found.</p>'; return; }
+  const total = a.tracks.reduce((s, t) => s + (t.duration || 0), 0);
+  $('#meta').textContent = '';
+  $('#main').innerHTML = `<button class="back" onclick="history.back()">← Back</button>
+    <div class="hero">${img(a.cover_url)}<div><div class="kind">${esc(a.record_type)}</div><h2>${esc(a.title)}</h2>
+      <div class="s"><a href="#artist/${encodeURIComponent(a.artist)}" style="color:var(--fg)">${esc(a.artist)}</a>${a.year ? ' · ' + a.year : ''} · ${a.tracks.length} tracks${total ? ' · ' + dur(total) : ''}</div>
+      <div class="s">${esc([a.label, a.catalog_no !== '—' && a.catalog_no, a.barcode !== '—' && a.barcode, a.format].filter(Boolean).join(' · '))}</div></div></div>
+    <table><thead><tr><th class="n">#</th><th>Title</th><th style="width:32%">Artist</th><th class="isrc">ISRC</th><th class="len">Length</th></tr></thead><tbody>
+    ${a.tracks.map(t => `<tr><td class="n">${t.track_no}</td><td title="${esc(t.title)}">${esc(t.title)}</td><td title="${esc(t.artist)}">${esc(t.artist)}</td><td class="isrc">${esc(t.isrc)}</td><td class="len">${dur(t.duration)}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('artist/')) return artist(h.slice(7));
+  if (h.startsWith('album/')) return album(h.slice(6));
+  if (h.startsWith('search/')) { $('#q').value = h.slice(7); return search(h.slice(7)); }
+  $('#q').value = ''; home();
+}
+window.addEventListener('hashchange', route);
+$('#q').addEventListener('input', e => {
+  clearTimeout(timer);
+  const q = e.target.value;
+  timer = setTimeout(() => history.replaceState(null, '', q.trim() ? '#search/' + encodeURIComponent(q) : location.pathname) || search(q), 140);
+});
+document.addEventListener('click', e => { const el = e.target.closest('[data-go]'); if (el) location.hash = el.dataset.go; });
+document.addEventListener('keydown', e => {
+  const el = e.target.closest?.('[data-go]');
+  if (el && e.key === 'Enter') location.hash = el.dataset.go;
+  if (e.key === '/' && e.target !== $('#q')) { e.preventDefault(); $('#q').focus(); }
+});
+if (location.hash) route();
+</script>
+</body>
+</html>

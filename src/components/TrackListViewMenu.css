@@ -1,0 +1,315 @@
+/* Track list: Filter / Sort / Columns menu, the active-filter strip, and the stacked title cell. */
+
+.tlv-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  margin: 0 auto;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mu);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+}
+.tlv-trigger:hover,
+.tlv-trigger.is-open { color: var(--fg); background: rgba(255, 255, 255, 0.06); }
+.tlv-trigger.has-filters {
+  color: #fafafa;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.tlv-trigger-n { line-height: 1; }
+
+.tlv-layer { position: fixed; inset: 0; z-index: 1250; pointer-events: none; }
+.tlv-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  animation: tlv-fade 0.14s ease;
+}
+
+.tlv-panel {
+  position: absolute;
+  width: 300px;
+  max-height: min(70vh, 520px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: rgba(17, 17, 21, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--fg);
+  font-size: 12px;
+  animation: tlv-pop 0.14s ease;
+  overflow: hidden;
+}
+.tlv-layer.is-sheet .tlv-panel {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: 78vh;
+  border-radius: 14px 14px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: tlv-rise 0.18s ease;
+}
+
+.tlv-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.tlv-tabs {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 7px;
+}
+.tlv-tab {
+  padding: 0 6px;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--mu);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tlv-tab:hover { color: var(--fg); }
+.tlv-tab.is-active { color: var(--fg); background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.14); }
+.tlv-count {
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #09090b;
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 700;
+}
+.tlv-count.is-muted { background: rgba(255, 255, 255, 0.14); color: var(--mu); }
+.tlv-close {
+  padding: 0;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mu);
+  cursor: pointer;
+}
+.tlv-close:hover { color: var(--fg); background: rgba(255, 255, 255, 0.07); }
+
+.tlv-body { overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; }
+
+.tlv-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--mu);
+}
+.tlv-search:focus-within { border-color: rgba(255, 255, 255, 0.24); }
+.tlv-panel .tlv-search input,
+.tlv-panel .tlv-search input:focus {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12.5px;
+  padding: 0;
+  border-radius: 0;
+}
+.tlv-search input::-webkit-search-cancel-button { display: none; }
+.tlv-search button { border: none; background: transparent; color: var(--mu); cursor: pointer; padding: 2px; display: inline-flex; }
+
+.tlv-section { display: flex; flex-direction: column; gap: 6px; }
+.tlv-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #71717a; }
+.tlv-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.tlv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #d4d4d8;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tlv-chip:hover { border-color: rgba(255, 255, 255, 0.2); color: var(--fg); }
+.tlv-chip.is-on { background: #fafafa; border-color: #fafafa; color: #09090b; font-weight: 600; }
+.tlv-chip-n { font-size: 10px; opacity: 0.6; }
+
+.tlv-years { display: flex; align-items: center; gap: 6px; color: var(--mu); }
+.tlv-years input {
+  width: 0;
+  flex: 1;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--fg);
+  font-size: 12.5px;
+  -moz-appearance: textfield;
+}
+.tlv-years input::-webkit-outer-spin-button,
+.tlv-years input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.tlv-list { display: flex; flex-direction: column; gap: 1px; }
+.tlv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #d4d4d8;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+.tlv-row:hover { background: rgba(255, 255, 255, 0.05); color: var(--fg); }
+.tlv-row.is-on { color: var(--fg); }
+.tlv-row > span:first-of-type { flex: 1; }
+.tlv-check input { margin: 0; accent-color: #fafafa; }
+.tlv-note { font-size: 10px; color: #71717a; }
+.tlv-sort-row { cursor: pointer; }
+.tlv-sort-dirs { display: flex; gap: 2px; }
+.tlv-sort-dirs button {
+  padding: 0;
+  width: 26px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #71717a;
+  cursor: pointer;
+}
+.tlv-sort-dirs button:hover { color: var(--fg); background: rgba(255, 255, 255, 0.06); }
+.tlv-sort-dirs button.is-on { color: #09090b; background: #fafafa; }
+.tlv-hint { margin: 6px 2px 0; font-size: 11px; color: #71717a; }
+
+.tlv-foot { padding: 8px 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); display: flex; justify-content: flex-end; }
+.tlv-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: transparent;
+  color: #d4d4d8;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tlv-reset:hover { color: var(--fg); border-color: rgba(255, 255, 255, 0.22); }
+
+/* The menu's header cell: no padding, or the button gets cut to an ellipsis */
+th.tlv-th { width: 36px; padding: 0 4px; text-align: center; cursor: default; overflow: visible; }
+
+/* Filters in use, above the table */
+.tlv-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--bd);
+}
+.tlv-strip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4e4e7;
+  font-size: 11px;
+  cursor: pointer;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tlv-strip-chip:hover { border-color: rgba(255, 255, 255, 0.28); }
+.tlv-strip-clear { border: none; background: transparent; color: var(--mu); font-size: 11px; cursor: pointer; padding: 0 4px; }
+.tlv-strip-clear:hover { color: var(--fg); }
+
+/* Stacked title cell: artist · album · year under the title when their columns don't fit */
+.tw.has-title-meta tr.t:not(.container-row) td { padding-top: 4px; padding-bottom: 4px; }
+.tlv-title-stack { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.tlv-title-stack > .ttl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tlv-title-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mu);
+  font-size: 11px;
+}
+.tlv-title-meta .table-nav-link { color: inherit; }
+.tlv-title-meta .table-nav-link:hover { color: var(--fg); }
+.tlv-sep { margin: 0 4px; opacity: 0.5; }
+
+/* Rate Mode's hover-only Standout and Note buttons take no room until the row is hovered, so titles show in full */
+@media (hover: hover) {
+  tr.t:not(:hover):not(:focus-within) .rate-inline-standout-btn:not(.is-standout),
+  tr.t:not(:hover):not(:focus-within) .rate-inline-note-btn:not(.has-note):not(.is-open) { display: none; }
+}
+
+@media (max-width: 520px) {
+  .tw.has-title-meta td { padding-left: 8px; padding-right: 6px; }
+  .tw.has-title-meta .tree-node-cell { gap: 6px !important; }
+}
+
+@keyframes tlv-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes tlv-rise { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+@keyframes tlv-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .tlv-panel, .tlv-backdrop { animation: none !important; }
+}
+
+.tlv-sort-row.is-on,
+button.tlv-row.is-on { background: rgba(255, 255, 255, 0.07); font-weight: 600; }

@@ -1,0 +1,331 @@
+/* Splash screen: the app's front door. Same ground, glass, type and accent as the app (index.css). The page is
+   carried by a full-bleed blurred album-art backdrop (the app's .app-ambient treatment) that slowly changes cover.
+   No imitation app UI. Full width. Nested under .spl so nothing leaks into the app. */
+.spl {
+  --ground: #09090b;
+  --glass: rgba(15, 15, 19, 0.62);
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --sky: #38bdf8;
+  --standout: #f3a87b;
+  --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --pad: clamp(18px, 4.5vw, 64px);
+
+  position: fixed;
+  inset: 0;
+  z-index: 10400;
+  overflow: auto;
+  background: var(--ground);
+  color: var(--text);
+  color-scheme: dark;
+  font: 400 14px/1.5 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: -0.011em;
+  transition: opacity 0.35s;
+
+  &.spl-closing { opacity: 0; pointer-events: none; }
+  * { box-sizing: border-box; min-width: 0; }
+  h1, h2, p, figure { margin: 0; }
+  [hidden] { display: none; }
+  button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
+
+  /* ---------- Backdrop: the app's ambient blur, one layer per loaded cover so they crossfade ---------- */
+  .spl-ambient {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    /* Fallback when no cover loads: the app ground with the icon's navy and a trace of sky */
+    background:
+      radial-gradient(ellipse 80% 70% at 20% 15%, rgba(11, 31, 55, 0.95) 0%, transparent 70%),
+      radial-gradient(ellipse 70% 60% at 85% 80%, rgba(56, 189, 248, 0.12) 0%, transparent 70%),
+      var(--ground);
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      /* Only as dark as the text needs: heavier at the bottom-left headline, light elsewhere */
+      background:
+        linear-gradient(90deg, rgba(9, 9, 11, 0.5) 0%, rgba(9, 9, 11, 0.15) 55%, rgba(9, 9, 11, 0.3) 100%),
+        linear-gradient(180deg, rgba(9, 9, 11, 0) 40%, rgba(9, 9, 11, 0.55) 100%);
+    }
+  }
+  .spl-shot {
+    position: absolute;
+    inset: -8px;
+    background: url('/splash-backdrop-v2.webp') center top / cover no-repeat;
+    filter: brightness(0.85);
+    animation: spl-shot-in 1.2s ease both;
+  }
+  @media (max-width: 720px) { .spl-shot { background-position: left top; filter: brightness(0.55); } }
+  @media (prefers-reduced-motion: reduce) { .spl-shot { animation: none; } }
+  .spl-ambient-art {
+    position: absolute;
+    inset: -120px;
+    background-size: cover;
+    background-position: center 30%;
+    filter: blur(80px) saturate(1.7) brightness(0.62);
+    transform: scale(1.1);
+    opacity: 0;
+    transition: opacity 2.4s ease;
+    &[data-on='true'] { opacity: 1; }
+  }
+
+  /* ---------- Layout: the whole viewport, headline bottom-left, sign-in on the right ---------- */
+  .spl-page {
+    position: relative;
+    /* The app styles <main> with a solid ground; here the backdrop must show through */
+    background: transparent;
+    min-height: 100%;
+    width: 100%;
+    padding: clamp(16px, 3.5vh, 32px) var(--pad) clamp(24px, 6vh, 64px);
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(320px, 420px);
+    gap: clamp(20px, 4vh, 40px) clamp(32px, 6vw, 120px);
+  }
+  .spl-brand {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+    svg { height: 24px; width: 28px; }
+  }
+
+  .spl-about { display: grid; gap: 16px; align-self: end; }
+  .spl-about h1 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(48px, min(8.5vw, 15vh), 148px);
+    line-height: 0.92;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    text-shadow: 0 2px 40px rgba(0, 0, 0, 0.35);
+  }
+  .spl-lead { max-width: 56ch; color: #e4e4e7; font-size: 16px; line-height: 1.55; }
+
+  /* ---------- Right: the sign-in panel ---------- */
+  .spl-form {
+    position: relative;
+    display: grid;
+    align-self: end;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  .spl-progress {
+    height: 2px;
+    background: rgba(255, 255, 255, 0.06);
+    span { display: block; height: 100%; background: var(--sky); transition: width 0.35s ease; }
+  }
+
+  /* Every slide sits in the same grid cell; only the front one shows */
+  .spl-slide {
+    grid-area: 2 / 1;
+    padding: 24px 24px 8px;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+    &[data-at='front'] { transition-delay: 0s; }
+    &[data-at='past'] { opacity: 0; transform: translateX(-16px); visibility: hidden; }
+    &[data-at='next'], &[data-at='off'] { opacity: 0; transform: translateX(16px); visibility: hidden; }
+    &[data-at='off'] { display: none; }
+    h2 { font-family: var(--serif); font-size: 24px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; outline: none; }
+    > p { color: var(--muted); font-size: 13.5px; }
+  }
+  .spl-foot {
+    grid-area: 3 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    padding: 0 24px 14px;
+    color: var(--faint);
+    font-size: 12px;
+  }
+
+  /* ---------- Controls ---------- */
+  .spl-choose { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .spl-go, .spl-alt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 16px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+    &:disabled { opacity: 0.6; cursor: progress; }
+  }
+  .spl-go {
+    background: var(--sky);
+    border: 1px solid var(--sky);
+    color: #04131d;
+    &:hover:not(:disabled) { background: #7dd3fc; border-color: #7dd3fc; }
+  }
+  .spl-alt {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    &:hover { background: rgba(255, 255, 255, 0.1); }
+  }
+  .spl-link {
+    justify-self: start;
+    padding: 4px 0;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    &:hover { color: var(--text); }
+  }
+
+  .spl-field {
+    display: grid;
+    gap: 6px;
+    label { font-size: 12px; font-weight: 600; color: #d4d4d8; }
+  }
+  .spl-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 12px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    &:focus-within { border-color: rgba(56, 189, 248, 0.45); box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2); }
+    input { flex: 1; min-height: 34px; background: none; border: 0; outline: none; font-size: 14px; }
+    input::placeholder { color: var(--faint); }
+    .spl-go { min-height: 32px; padding: 0 14px; }
+  }
+  .spl-peek {
+    padding: 4px 8px;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    &:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+  }
+  .spl-msg { min-height: 18px; color: var(--faint); font-size: 12px; }
+  .spl-bad {
+    .spl-box { border-color: rgba(248, 113, 113, 0.6); }
+    .spl-msg { color: #fca5a5; }
+  }
+  .spl-ideas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    button {
+      padding: 3px 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      &:hover { border-color: rgba(56, 189, 248, 0.45); color: var(--text); }
+    }
+  }
+
+  /* ---------- Smaller screens: one column, headline above the form ---------- */
+  @media (max-width: 900px) {
+    .spl-page { grid-template: auto auto auto / minmax(0, 1fr); align-content: start; }
+    .spl-about { align-self: start; padding-top: clamp(8px, 6vh, 48px); }
+    .spl-form { align-self: start; }
+    .spl-ambient::after { background: linear-gradient(180deg, rgba(9, 9, 11, 0.35) 0%, rgba(9, 9, 11, 0.6) 100%); }
+  }
+  @media (max-width: 520px) {
+    .spl-slide { padding: 20px 18px 6px; }
+    .spl-foot { padding: 0 18px 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spl-ambient-art, .spl-slide, .spl-progress span { transition: none; }
+  }
+}
+
+/* ---------- The same sign-in panel as a dialog over the app (AuthModal) ---------- */
+.spl.spl-dialog {
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 4vh, 40px) 16px;
+  background: rgba(9, 9, 11, 0.6);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  animation: spl-dialog-in 0.18s ease;
+
+  .spl-dialog-panel {
+    width: min(420px, 100%);
+    align-self: center;
+    animation: spl-dialog-rise 0.22s ease;
+  }
+  .spl-dialog-body {
+    display: grid;
+    gap: 12px;
+    padding: 20px 24px 16px;
+    h2 { font-family: var(--serif); font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+    > p { color: var(--muted); font-size: 13.5px; }
+  }
+  .spl-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+    .spl-brand { font-size: 14px; svg { height: 20px; width: 24px; } }
+  }
+  .spl-dialog-alert { color: #fca5a5; }
+  .spl-dialog-alert:empty { display: none; }
+  .spl-dialog-body .spl-choose { margin-top: 0; }
+  .spl-dialog-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: -4px;
+  }
+  @media (max-width: 520px) {
+    .spl-dialog-body { padding: 18px 18px 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &, .spl-dialog-panel { animation: none; }
+  }
+}
+@keyframes spl-dialog-in { from { opacity: 0; } }
+@keyframes spl-dialog-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- The sign-in panel as an Index subpage (Index › Account › Sign in) ---------- */
+.spl.spl-dialog.spl-inline {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  display: block;
+  overflow: visible;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+  font-size: 13px;
+  .spl-dialog-panel { width: 100%; animation: none; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .spl-dialog-body { gap: 10px; padding: 4px 0 8px; }
+  .spl-dialog-body h2 { display: none; }
+  .spl-dialog-head { display: none; }
+}
+
+@keyframes spl-shot-in { from { opacity: 0; } to { opacity: 1; } }
