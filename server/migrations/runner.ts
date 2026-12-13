@@ -81,6 +81,15 @@ export function runMigrations(dbInstance?: Database, dbPath = 'data/fmsort.db'):
 
   const newlyApplied: string[] = [];
 
+  // Staging shares the live database: it never changes the schema. A trial migration lands on main first.
+  if (process.env.MIGRATIONS_LOCKED === 'true') {
+    const pending = allMigrations.filter(m => !appliedSet.has(m.id)).map(m => m.id);
+    if (pending.length) console.warn(`[Migrations] Locked (shared database): not applying ${pending.join(', ')}. Ship them from main first.`);
+    else console.log(`[Migrations] Locked; schema is up to date (${appliedSet.size} migrations applied).`);
+    if (shouldClose && db) db.close();
+    return { total: allMigrations.length, previouslyApplied: appliedSet.size, newlyApplied: [] };
+  }
+
   // 3. Run unapplied migrations in chronological order
   for (const m of allMigrations) {
     if (!appliedSet.has(m.id)) {

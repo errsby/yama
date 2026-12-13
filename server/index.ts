@@ -2482,7 +2482,8 @@ if (process.env.DISABLE_CURATOR_PORT !== 'true') {
   startCuratorServer();
 }
 
-const stopTasteRefresher = startTasteRefresher();
+// One background worker per database: staging leaves these to the live server
+const stopTasteRefresher = process.env.DISABLE_TASTE_REFRESHER === 'true' ? () => {} : startTasteRefresher();
 
 // Smart healing: missing content found by jobs (on view, on report, slow scan) and written for everyone (server/heal/)
 startHealing({ catalog: catalogDb });
