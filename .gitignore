@@ -45,6 +45,7 @@ data/exports/
 
 # Yama: never commit data, builds or secrets
 data/
+/data
 dist/
 dist.next/
 dist.old/
