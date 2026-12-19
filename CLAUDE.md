@@ -25,7 +25,7 @@ Refer to [AGENT_HANDOFF.md](file:///Users/err/Documents/fmsort/AGENT_HANDOFF.md)
 
 ## Branches & Releases
 
-Develop on `dev` in `/home/err/fmsort-dev` (API :3201, own DB copy); never edit `/home/err/fmsort` (live, `main`) or `/home/err/fmsort-staging` (`staging`) directly. Ship with `scripts/release.sh staging` (dev → staging.ymfm.pw), then `scripts/release.sh live` (staging → main → ymfm.pw, fast-forward only). Both test, build into `dist.next`, back up and swap `dist`, restart only on server changes, and push to GitHub (`origin`, public, Unlicense).
+Two branches: `dev` (beta) and `main` (release). Develop on `dev` in `/home/err/fmsort-dev` (API :3201, own DB copy); never edit `/home/err/fmsort` (live, `main`) or `/home/err/fmsort-staging` (beta checkout, detached at `dev`) directly. `scripts/release.sh beta` publishes `dev` to staging.ymfm.pw; `scripts/release.sh live` fast-forwards `main` to `dev` and ships ymfm.pw. Both test, build into `dist.next`, back up and swap `dist`, restart only on server changes, and push to GitHub (`origin`, public `yama`, Unlicense).
 
 ## Common Commands
 

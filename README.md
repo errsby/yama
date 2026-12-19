@@ -49,26 +49,26 @@ bun run dev:client
 
 ## Branches and releases
 
-Yama ships in two separate steps, each from its own branch and checkout:
+Two branches: `dev` (beta) and `main` (release).
 
-| Branch    | Checkout                  | Serves                                   |
-|-----------|---------------------------|------------------------------------------|
-| `dev`     | `/home/err/fmsort-dev`    | local development (API :3201, Vite :5173) |
-| `staging` | `/home/err/fmsort-staging`| beta, https://staging.ymfm.pw (:3101)     |
-| `main`    | `/home/err/fmsort`        | live, https://ymfm.pw (:3001/:3002)       |
+| Branch | Checkout                                  | Published at                               |
+|--------|-------------------------------------------|--------------------------------------------|
+| `dev`  | `/home/err/fmsort-dev` (work here)        | locally (API :3201, Vite :5173)            |
+| `dev`  | `/home/err/fmsort-staging` (detached)     | beta, https://staging.ymfm.pw (:3101)      |
+| `main` | `/home/err/fmsort`                        | release, https://ymfm.pw (:3001/:3002)     |
 
-1. Work and commit on `dev` in `/home/err/fmsort-dev`. Its `.env` (not committed) points the API at
+1. Work and commit on `dev` in `/home/err/fmsort-dev`. Its `.env` (not committed) puts the API on
    :3201 and the Vite proxy follows it, so `bun run dev:server` + `bun run dev:client` never touch live.
-   It has its own copy of the library/accounts DB in `data/fmsort.db`; the catalogue and media are
-   symlinks to live, so healing and enrichment are switched off there.
-2. `scripts/release.sh staging` merges `dev` into `staging`, runs the tests, builds, swaps `dist`,
-   restarts the staging service if server code changed, and pushes `dev` and `staging`.
-3. Check it on staging.ymfm.pw, then `scripts/release.sh live` fast-forwards `main` to `staging`
-   (live never gets a commit staging hasn't had), does the same checks and swap, tags it
-   `live-<timestamp>` and pushes.
+   It has its own copy of the library/accounts DB (`data/fmsort.db`); the catalogue and media are
+   symlinks to live, so healing, enrichment and the media curator are off there.
+2. `scripts/release.sh beta` moves the beta checkout to `dev`, runs the tests, builds into `dist.next`,
+   backs up and swaps `dist`, restarts the beta service if server code changed, and pushes `dev`.
+3. `scripts/release.sh live` fast-forwards `main` to `dev` (release only gets commits from dev), runs the
+   same checks and swap, tags it `live-<timestamp>` and pushes `main` and the tag.
 
-Old builds are kept in `/home/err/fmsort-scratch/backups/dist-<target>-<timestamp>` (10 per target).
-GitHub Actions only builds and tests; it does not deploy.
+The beta shares the live database, so what people do there is real. Old builds are kept in
+`/home/err/fmsort-scratch/backups/dist-<beta|live>-<timestamp>` (10 each). GitHub Actions only builds
+and tests; it does not deploy.
 
 ## License
 

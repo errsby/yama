@@ -1,10 +1,10 @@
 name: CI
 
 # Build and test every push. Deploys are not done from GitHub: they run on the
-# server with scripts/release.sh (dev -> staging -> main/live).
+# server with scripts/release.sh (beta: dev, release: main).
 on:
   push:
-    branches: [dev, staging, main]
+    branches: [dev, main]
   pull_request:
 
 permissions:

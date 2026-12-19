@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Release Yama in two separate steps.
+# Publish Yama. Two branches: dev (beta) and main (release).
 #
-#   scripts/release.sh staging   dev     -> staging  (staging.ymfm.pw, /home/err/fmsort-staging, :3101)
-#   scripts/release.sh live      staging -> main     (ymfm.pw,         /home/err/fmsort,         :3001)
+#   scripts/release.sh beta   dev        -> staging.ymfm.pw (/home/err/fmsort-staging, detached at dev, :3101)
+#   scripts/release.sh live   dev -> main -> ymfm.pw         (/home/err/fmsort, :3001)
 #
-# Live only ever receives commits that are already on staging (fast-forward only).
-# Each step: merge, test, build into dist.next, back up the old dist, swap it in,
+# Live is a fast-forward of main to dev: it only gets commits that are on dev.
+# Each step: update the checkout, test, build into dist.next, back up the old dist, swap it in,
 # restart the service only if server code changed, then push the branch to GitHub.
 set -euo pipefail
 
@@ -13,18 +13,19 @@ DEV_DIR=/home/err/fmsort-dev
 STAGING_DIR=/home/err/fmsort-staging
 LIVE_DIR=/home/err/fmsort
 BACKUPS=/home/err/fmsort-scratch/backups
+mkdir -p "$BACKUPS"
 
 target="${1:-}"
 case "$target" in
-  staging) dir=$STAGING_DIR; branch=staging; from=dev;     service=fmsort-staging.service; merge=(merge --no-edit dev) ;;
-  live)    dir=$LIVE_DIR;    branch=main;    from=staging; service=fmsort.service;         merge=(merge --ff-only staging) ;;
-  *) echo "usage: $0 staging|live" >&2; exit 2 ;;
+  beta) dir=$STAGING_DIR; branch='';   service=fmsort-staging.service; merge=(checkout -q --detach dev) ;;
+  live) dir=$LIVE_DIR;    branch=main; service=fmsort.service;         merge=(merge --ff-only dev) ;;
+  *) echo "usage: $0 beta|live" >&2; exit 2 ;;
 esac
 
 say() { printf '\n\033[1m[%s] %s\033[0m\n' "$target" "$*"; }
 clean() { [ -z "$(git -C "$1" status --porcelain --untracked-files=normal)" ]; }
 
-if [ "$target" = staging ] && ! clean "$DEV_DIR"; then
+if ! clean "$DEV_DIR"; then
   echo "dev checkout ($DEV_DIR) has uncommitted changes: commit them first." >&2; exit 1
 fi
 clean "$dir" || { echo "$dir has uncommitted changes: refusing to release over them." >&2; exit 1; }
@@ -32,19 +33,19 @@ clean "$dir" || { echo "$dir has uncommitted changes: refusing to release over t
 
 cd "$dir"
 before=$(git rev-parse HEAD)
-say "merging $from into $branch"
+say "moving ${branch:-the beta checkout} to dev"
 git "${merge[@]}"
 after=$(git rev-parse HEAD)
-if [ "$before" = "$after" ]; then say "nothing new on $from"; exit 0; fi
+if [ "$before" = "$after" ]; then say "nothing new on dev"; exit 0; fi
 git --no-pager log --oneline "$before..$after"
 
 say "testing"
-if ! bun test; then git reset --hard -q "$before"; echo "tests failed: $branch left at $before" >&2; exit 1; fi
+if ! bun test; then git reset --hard -q "$before"; echo "tests failed: left at $before" >&2; exit 1; fi
 
 say "building into dist.next"
 rm -rf dist.next
-if ! npx vite build --outDir dist.next --emptyOutDir >/tmp/yama-release-build.log 2>&1; then
-  tail -20 /tmp/yama-release-build.log; git reset --hard -q "$before"; echo "build failed: $branch left at $before" >&2; exit 1
+if ! npx vite build --outDir dist.next --emptyOutDir >"$BACKUPS/last-$target-build.log" 2>&1; then
+  tail -20 "$BACKUPS/last-$target-build.log"; git reset --hard -q "$before"; echo "build failed: left at $before" >&2; exit 1
 fi
 
 stamp=$(date -u +%Y%m%d-%H%M%S)
@@ -67,8 +68,8 @@ if [ "$target" = live ]; then git tag -a "live-$stamp" -m "Live on ymfm.pw $stam
 
 if git remote get-url origin >/dev/null 2>&1; then
   say "pushing to GitHub"
-  if [ "$target" = staging ]; then git push origin dev staging; else git push origin main "live-$stamp"; fi
+  if [ "$target" = beta ]; then git push origin dev; else git push origin main "live-$stamp"; fi
 else
   say "no GitHub remote yet: not pushed"
 fi
-say "done: $branch is at $(git rev-parse --short HEAD)"
+say "done: $target is at $(git rev-parse --short HEAD)"
