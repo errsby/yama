@@ -205,3 +205,143 @@ button.pf-tile { align-items: stretch; justify-content: flex-start; }
 /* A shelf that runs past the edge fades out there, so it reads as scrollable */
 .pf-shelf.is-overflowing { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .pf-shelf.is-overflowing.at-end { -webkit-mask-image: none; mask-image: none; }
+
+/* ---- Splats, History and Friends tabs (ProfileActivity.tsx, Social.tsx ProfileFriends): the same open
+   sections and rows as the Overview, the activity log in the main column and summaries in the rail ---- */
+.pf.is-solo { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main'; max-width: 960px; }
+@media (max-width: 1000px) {
+  /* The log comes first on narrow screens; its summaries follow */
+  .pf-activity, .pf-friends { grid-template-areas: 'main' 'rail'; }
+}
+.pf-sec .po-small.mono, .pf-h .po-small { font-variant-numeric: tabular-nums; }
+
+/* Pills that switch a list, each with its count */
+.pf-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
+.pf-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8b8b94;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.pf-seg button:hover { color: #e4e4e7; }
+.pf-seg button.is-on { background: rgba(255, 255, 255, 0.1); color: #fafafa; }
+.pf-seg-count { font-size: 11px; font-weight: 500; color: #71717a; font-variant-numeric: tabular-nums; }
+.pf-seg button.is-on .pf-seg-count { color: var(--po-accent, #38bdf8); }
+.pf-seg button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+
+/* Activity rows: History lines and splats */
+.pa-row { position: relative; }
+.pa-row-line { font-size: 13px; color: #d4d4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-row-line strong { font-weight: 600; color: #fafafa; }
+button.po-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.po-row:focus-visible { outline: 2px solid #38bdf8; outline-offset: -2px; }
+.pa-li { position: relative; }
+.pa-li.is-open > .po-row { background: rgba(255, 255, 255, 0.06); }
+.pa-kind {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #a1a1aa;
+  background: rgba(255, 255, 255, 0.05);
+}
+.pa-kind::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; vertical-align: 1px; background: currentColor; }
+.pa-kind.is-crate { color: #7dd3fc; }
+.pa-kind.is-album { color: #d8b4fe; }
+.pa-kind.is-artist { color: #fcd34d; }
+.pa-kind.is-track { color: #6ee7b7; }
+.pa-kind.is-rating { color: #fdba74; }
+.pa-more { align-self: flex-start; }
+.pa-filter-sec { margin-top: -14px; }
+@media (max-width: 640px) {
+  .pa-kind { display: none; }
+}
+
+/* A splat's stats, under its row */
+.pa-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 270px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #121215;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  animation: poCardIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pa-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.pa-pop-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pa-pop-title strong { font-size: 13px; color: #fafafa; }
+.pa-pop-title span { font-size: 11.5px; color: #8b8b94; }
+.pa-pop-block { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.pa-pop-kind { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--po-accent, #38bdf8); }
+.pa-pop-row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #8b8b94; }
+.pa-pop-row .mono { color: #f4f4f5; font-variant-numeric: tabular-nums; }
+
+/* Archive activity: twelve weeks of days, shaded in the accent */
+.pa-grid-wrap { display: flex; flex-direction: column; gap: 8px; }
+.pa-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); grid-auto-columns: minmax(0, 1fr); gap: 3px; aspect-ratio: 12 / 7; max-width: 276px; }
+.pa-cell { border-radius: 2px; background: rgba(255, 255, 255, 0.05); }
+.pa-cell.is-l1 { background: color-mix(in srgb, var(--po-accent, #38bdf8) 28%, transparent); }
+.pa-cell.is-l2 { background: color-mix(in srgb, var(--po-accent, #38bdf8) 50%, transparent); }
+.pa-cell.is-l3 { background: color-mix(in srgb, var(--po-accent, #38bdf8) 75%, transparent); }
+.pa-cell.is-l4 { background: var(--po-accent, #38bdf8); }
+
+/* Friends: one list at a time, filtered on the server, a grid of people that loads as you scroll */
+.pf-people-head { flex-wrap: wrap; gap: 8px 12px; min-height: 30px; }
+.pf-people-head .pf-seg { margin-right: auto; }
+.pf-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 220px;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #71717a;
+}
+.pf-filter:focus-within { border-color: color-mix(in srgb, var(--po-accent, #38bdf8) 60%, transparent); }
+.pf-filter input { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: #fafafa; font: inherit; font-size: 12.5px; }
+@media (max-width: 640px) { .pf-filter { width: 100%; } }
+.pf-people-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 12px; color: #8b8b94; }
+.pf-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.pf-check input { accent-color: var(--po-accent, #38bdf8); margin: 0; }
+.pf-people { list-style: none; margin: 0 -6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 8px; }
+.pf-person { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 56px; padding: 6px 8px; border-radius: 10px; transition: background 0.1s ease; }
+.pf-person:hover { background: rgba(255, 255, 255, 0.045); }
+.pf-person .soc-person-link { gap: 11px; }
+.pf-person .soc-person-name { font-size: 13px; color: #e4e4e7; }
+.pf-person .soc-person-handle { font-size: 11.5px; color: #8b8b94; }
+.pf-person .soc-person-bio { font-size: 11.5px; color: #71717a; }
+.pf-person.is-ghost .pf-ghost-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.06); }
+.pf-ghost-lines { display: flex; flex: 1; flex-direction: column; gap: 6px; }
+.pf-ghost-lines span { height: 9px; width: 60%; border-radius: 4px; background: rgba(255, 255, 255, 0.06); }
+.pf-ghost-lines span + span { width: 35%; }
+.pf-people.is-loading .pf-person { animation: pfPulse 1.2s ease-in-out infinite alternate; }
+@keyframes pfPulse { from { opacity: 0.55; } to { opacity: 1; } }
+.pf-people-more { display: flex; justify-content: center; padding-top: 4px; }
+.pf-link a { color: var(--po-accent, #38bdf8); text-decoration: none; overflow-wrap: anywhere; }
+.pf-link a:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) {
+  .pa-pop, .pf-people.is-loading .pf-person { animation: none; }
+}

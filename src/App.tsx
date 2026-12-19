@@ -103,7 +103,7 @@ import { HeaderProfileButton } from './components/HeaderProfileCard';
 import { getCratePalette, isCrateArtUrl } from './services/crateArt';
 import { usernameFromPath } from './services/usernames';
 import { guardUnsaved, hasUnsavedChanges } from './services/unsavedGuard';
-import { EDIT_PROFILE_EVENT, FriendsAndFollowers, OPEN_PROFILE_EVENT, OPEN_PROFILE_TAB_EVENT, PublicProfilePage, SIGN_IN_EVENT, prefetchPublicProfile } from './components/Social';
+import { EDIT_PROFILE_EVENT, OPEN_PROFILE_EVENT, OPEN_PROFILE_TAB_EVENT, PublicProfilePage, SIGN_IN_EVENT, prefetchPublicProfile, ProfileFriends } from './components/Social';
 import { OPEN_REPORT_EVENT, UnreadBadge, WhoCanSeeThis } from './components/SocialSafety';
 import { viewerChanged } from './services/viewerCaches';
 import { FollowFaces, StandoutCount, standoutFor } from './components/social/SocialPieces';
@@ -10021,9 +10021,7 @@ export const App: React.FC = () => {
                   />
                 )}
                 {profileTab === 'friends' && ownUsername && (
-                  <div className="pa-wrap page-enter">
-                    <FriendsAndFollowers key={ownUsername} username={ownUsername} name="you" signedIn own />
-                  </div>
+                  <ProfileFriends key={ownUsername} username={ownUsername} name="you" signedIn own accent={localProfile.accentColor} />
                 )}
                 <ProfileActivity
                   tab={profileTab}
@@ -10032,6 +10030,7 @@ export const App: React.FC = () => {
                   library={profileLibraryNodes}
                   libraryTracks={profileLibraryTracks}
                   rateScale={appSettings.rateScale}
+                  accent={localProfile.accentColor}
                 />
               </>
             )}

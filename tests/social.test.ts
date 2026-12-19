@@ -214,3 +214,51 @@ test('privacy settings, blocks, reports and notifications', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('long people lists: pages, totals, a name filter and lists without friends', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fmsort-social-lists-'));
+  const script = `${PRELUDE}
+    const me = await register('Hub', { username: 'hub' });
+    const names = ['fay', 'gus', 'hal', 'ivy', 'joe', 'kit'];
+    const others = [];
+    for (const n of names) others.push(await register(n, { username: n, email: n + '@lists.local' }));
+    const t = me.token;
+    // Follows go straight into the table so the follow rate limit stays out of it
+    const ins = db.prepare("INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, datetime('now', ?))");
+    others.forEach((o, i) => ins.run(me.user.id, o.user.id, '-' + i + ' minutes'));
+    // fay, gus and hal follow back: friends. ivy, joe and kit are only followed.
+    others.slice(0, 3).forEach(o => ins.run(o.user.id, me.user.id, '-1 minutes'));
+
+    const page1 = await call('/api/users/hub/following?limit=4', { token: t });
+    assert.equal(page1.total, 6);
+    assert.equal(page1.people.length, 4);
+    assert.equal(page1.more, true);
+    const page2 = await call('/api/users/hub/following?limit=4&offset=4', { token: t });
+    assert.equal(page2.people.length, 2);
+    assert.equal(page2.more, false);
+    assert.equal(new Set([...page1.people, ...page2.people].map(p => p.username)).size, 6);
+
+    const notFriends = await call('/api/users/hub/following?except=friends', { token: t });
+    assert.deepEqual(notFriends.people.map(p => p.username).sort(), ['ivy', 'joe', 'kit']);
+    assert.equal(notFriends.total, 3);
+    assert.equal((await call('/api/users/hub/friends', { token: t })).total, 3);
+    assert.equal((await call('/api/users/hub/followers?except=friends', { token: t })).total, 0);
+
+    const filtered = await call('/api/users/hub/following?q=' + encodeURIComponent('@IV'), { token: t });
+    assert.deepEqual(filtered.people.map(p => p.username), ['ivy']);
+    assert.equal(filtered.total, 1);
+    // LIKE wildcards in the filter are literal
+    assert.equal((await call('/api/users/hub/following?q=%25', { token: t })).total, 0);
+  `;
+  try {
+    const res = Bun.spawnSync(['bun', '-e', script], {
+      cwd: process.cwd(),
+      env: { ...process.env, FMSORT_DB_PATH: path.join(dir, 'fmsort.db') },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(res.exitCode, 0, res.stderr.toString());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

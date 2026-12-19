@@ -105,8 +105,10 @@ const PersonRow: React.FC<{
   signedIn: boolean;
   onRemoveFollower?: () => void;
   onChange: (relation: SocialRelation) => void;
-}> = ({ person, signedIn, onRemoveFollower, onChange }) => (
-  <li className="soc-person">
+  /** A card in the profile's Friends grid */
+  card?: boolean;
+}> = ({ person, signedIn, onRemoveFollower, onChange, card = false }) => (
+  <li className={card ? 'pf-person' : 'soc-person'}>
     <a
       className="soc-person-link"
       href={`/${person.username}`}
@@ -128,7 +130,7 @@ const PersonRow: React.FC<{
         }
       }}
     >
-      <CoverArt src={person.avatarUrl || null} alt={person.displayName} size={32} type="artist" seed={person.username} rounded="full" />
+      <CoverArt src={person.avatarUrl || null} alt={person.displayName} size={card ? 40 : 32} type="artist" seed={person.username} rounded="full" />
       <span className="soc-person-text">
         <span className="soc-person-name">
           {person.displayName}
@@ -159,65 +161,117 @@ const EMPTY_LIST: Record<PeopleListKind, { own: string; other: string }> = {
   followers: { own: 'No followers yet.', other: 'No followers yet.' },
 };
 
-/** Someone's friends, followers or the people they follow, with follow buttons. */
+const PEOPLE_PAGE = 40;
+
+/**
+ * Someone's friends, followers or the people they follow, with follow buttons, a page at a time.
+ * Filtering and leaving out friends happen on the server, so they hold however long the list is.
+ */
 export const PeopleList: React.FC<{
   username: string;
   kind: PeopleListKind;
   signedIn: boolean;
   own: boolean;
   onCountsChanged?: () => void;
-  /** Usernames to leave out (followers who are already listed as friends) */
-  exclude?: ReadonlySet<string>;
-  /** Called with every username loaded so far */
-  onLoaded?: (usernames: string[]) => void;
+  /** Leave out friends (people who follow both ways) */
+  exceptFriends?: boolean;
+  /** Only people whose name or username contains this */
+  query?: string;
   /** Text for an empty list, instead of the default */
   emptyText?: string;
-}> = ({ username, kind, signedIn, own, onCountsChanged, exclude, onLoaded, emptyText }) => {
+  /** Called with the list's total as the server counts it */
+  onTotal?: (total: number) => void;
+  /** Load the next page as the end scrolls into view */
+  autoMore?: boolean;
+  /** Rows as a grid of cards (the profile's Friends tab) */
+  grid?: boolean;
+}> = ({ username, kind, signedIn, own, onCountsChanged, exceptFriends = false, query = '', emptyText, onTotal, autoMore = false, grid = false }) => {
   const [people, setPeople] = useState<PersonSummary[] | null>(null);
   const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const seq = useRef(0);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const onTotalRef = useRef(onTotal);
+  onTotalRef.current = onTotal;
 
   const load = useCallback(
     async (offset: number) => {
+      const mine = offset === 0 ? ++seq.current : seq.current;
       setError('');
+      setLoading(true);
       try {
-        const res = await fetchPeople(username, kind, offset);
-        setPeople(prev => (offset === 0 ? res.people : [...(prev || []), ...res.people]));
+        const res = await fetchPeople(username, kind, offset, { q: query, exceptFriends, limit: PEOPLE_PAGE });
+        if (mine !== seq.current) return;
+        setPeople(prev => {
+          if (offset === 0) return res.people;
+          // A follow made meanwhile can shift a row onto the next page: never list anyone twice
+          const seen = new Set((prev || []).map(p => p.username));
+          return [...(prev || []), ...res.people.filter(p => !seen.has(p.username))];
+        });
         setMore(res.more);
+        if (typeof res.total === 'number') onTotalRef.current?.(res.total);
       } catch (err) {
+        if (mine !== seq.current) return;
         setError(err instanceof Error ? err.message : 'Could not load this list.');
         setPeople(prev => prev || []);
+      } finally {
+        if (mine === seq.current) setLoading(false);
       }
     },
-    [username, kind]
+    [username, kind, query, exceptFriends]
   );
 
   useEffect(() => {
     setPeople(null);
+    setMore(false);
     void load(0);
   }, [load]);
 
+  const count = people?.length ?? 0;
   useEffect(() => {
-    if (people) onLoaded?.(people.map(p => p.username));
-  }, [people, onLoaded]);
+    const el = sentinel.current;
+    if (!autoMore || !more || loading || error || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) void load(count);
+    }, { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [autoMore, more, loading, error, count, load]);
 
   const update = (who: string, relation: SocialRelation) => {
     setPeople(prev => (prev || []).map(p => (p.username === who ? { ...p, relation } : p)));
     onCountsChanged?.();
   };
 
-  if (people === null) return <p className="soc-muted">Loading…</p>;
+  if (people === null) {
+    return grid ? (
+      <ul className="pf-people is-loading" aria-busy="true" aria-label="Loading">
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i} className="pf-person is-ghost" aria-hidden="true">
+            <span className="pf-ghost-avatar" />
+            <span className="pf-ghost-lines"><span /><span /></span>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="soc-muted">Loading…</p>
+    );
+  }
   if (error && people.length === 0) return <p className="soc-error" role="alert">{error}</p>;
-  const shown = exclude ? people.filter(p => !exclude.has(p.username)) : people;
-  if (shown.length === 0 && !more) return <p className="soc-muted">{emptyText ?? (own ? EMPTY_LIST[kind].own : EMPTY_LIST[kind].other)}</p>;
+  if (people.length === 0 && !more) {
+    const text = query.trim() ? `No one matches “${query.trim()}”.` : (emptyText ?? (own ? EMPTY_LIST[kind].own : EMPTY_LIST[kind].other));
+    return <p className={grid ? 'po-empty' : 'soc-muted'}>{text}</p>;
+  }
   return (
     <>
-      <ul className="soc-people">
-        {shown.map(p => (
+      <ul className={grid ? 'pf-people' : 'soc-people'}>
+        {people.map(p => (
           <PersonRow
             key={p.username}
             person={p}
             signedIn={signedIn}
+            card={grid}
             onChange={relation => update(p.username, relation)}
             onRemoveFollower={
               own && kind === 'followers'
@@ -237,9 +291,11 @@ export const PeopleList: React.FC<{
       </ul>
       {error && <p className="soc-error" role="alert">{error}</p>}
       {more && (
-        <button type="button" className="soc-more" onClick={() => void load(people.length)}>
-          Show more
-        </button>
+        <div ref={sentinel} className="pf-people-more">
+          <button type="button" className={grid ? 'pf-h-action' : 'soc-more'} disabled={loading} onClick={() => void load(people.length)}>
+            {loading ? 'Loading…' : 'Show more'}
+          </button>
+        </div>
       )}
     </>
   );
@@ -252,50 +308,204 @@ export const FriendsAndFollowers: React.FC<{
   signedIn: boolean;
   own: boolean;
   onCountsChanged?: () => void;
-}> = ({ username, signedIn, own, onCountsChanged }) => {
-  const [friends, setFriends] = useState<ReadonlySet<string> | null>(null);
-  const onFriendsLoaded = useCallback((names: string[]) => setFriends(new Set(names)), []);
+}> = ({ username, signedIn, own, onCountsChanged }) => (
+  <>
+    <PageSection title="Friends">
+      <PeopleList username={username} kind="friends" signedIn={signedIn} own={own} onCountsChanged={onCountsChanged} />
+    </PageSection>
+    {own && (
+      <PageSection title="Followers" status="Only you" statusTone="off">
+        <PeopleList username={username} kind="followers" signedIn={signedIn} own={own} onCountsChanged={onCountsChanged} exceptFriends emptyText="All friends." />
+      </PageSection>
+    )}
+    <PageSection title="Following">
+      <PeopleList
+        username={username}
+        kind="following"
+        signedIn={signedIn}
+        own={own}
+        onCountsChanged={onCountsChanged}
+        exceptFriends
+        emptyText={own ? 'All friends.' : 'No one else.'}
+      />
+    </PageSection>
+  </>
+);
+
+const FRIEND_LISTS: Array<{ id: PeopleListKind; label: string; ownOnly?: boolean; one: string; others: string }> = [
+  { id: 'friends', label: 'Friends', one: 'Friends: people who follow each other.', others: 'Friends: people who follow each other.' },
+  { id: 'following', label: 'Following', one: 'People you follow.', others: 'People they follow.' },
+  { id: 'followers', label: 'Followers', ownOnly: true, one: 'People who follow you. Only you see this list.', others: '' },
+];
+
+/**
+ * A profile's Friends tab, built for long lists: one list at a time (Friends, Following, and on your own
+ * profile Followers) with its count, a name filter, a "not mutual" switch, and pages that load as you scroll.
+ */
+export const ProfileFriends: React.FC<{
+  username: string;
+  name: string;
+  signedIn: boolean;
+  own: boolean;
+  accent?: string;
+  /** Counts the page already has (a public profile's), shown before each list's own count arrives */
+  counts?: { friends?: number; following?: number; followers?: number };
+  onCountsChanged?: () => void;
+}> = ({ username, name, signedIn, own, accent, counts, onCountsChanged }) => {
+  const lists = FRIEND_LISTS.filter(l => own || !l.ownOnly);
+  const [kind, setKind] = useState<PeopleListKind>('friends');
+  const [filter, setFilter] = useState('');
+  const [query, setQuery] = useState('');
+  const [notMutual, setNotMutual] = useState(false);
+  const [totals, setTotals] = useState<Partial<Record<PeopleListKind, number>>>({});
+  const [epoch, setEpoch] = useState(0);
+  const [listEpoch, setListEpoch] = useState(0);
+
+  // The filter goes to the server a beat after typing stops
+  useEffect(() => {
+    const id = window.setTimeout(() => setQuery(filter.trim()), 220);
+    return () => window.clearTimeout(id);
+  }, [filter]);
+
+  // Every list's whole count, for the switches (one row each, so cheap however long the lists are)
+  useEffect(() => {
+    let live = true;
+    for (const l of lists) {
+      fetchPeople(username, l.id, 0, { limit: 1 })
+        .then(res => {
+          if (live && typeof res.total === 'number') setTotals(t => ({ ...t, [l.id]: res.total }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username, own, epoch]);
+
+  const changed = useCallback(() => {
+    setEpoch(e => e + 1);
+    onCountsChanged?.();
+  }, [onCountsChanged]);
+
+  const [shownTotal, setShownTotal] = useState<number | null>(null);
+  const onTotal = useCallback((n: number) => setShownTotal(n), []);
+  const filtered = Boolean(query) || (notMutual && kind !== 'friends');
+  useEffect(() => setShownTotal(null), [kind, query, notMutual]);
+
+  const countOf = (k: PeopleListKind) => totals[k] ?? counts?.[k];
+  const active = lists.find(l => l.id === kind) ?? lists[0]!;
+  const mutualLabel = kind === 'followers' ? 'You don’t follow back' : own ? 'Don’t follow you back' : 'Don’t follow back';
+  const who = own ? 'you' : name;
+
   return (
-    <>
-      <PageSection title="Friends">
-        <PeopleList username={username} kind="friends" signedIn={signedIn} own={own} onCountsChanged={onCountsChanged} onLoaded={onFriendsLoaded} />
-      </PageSection>
-      {own && <PageSection title="Followers" status="Only you" statusTone="off">
-        {friends === null ? (
-          <p className="soc-muted">Loading…</p>
-        ) : (
+    <div className={`pf pf-friends page-enter${own && signedIn ? '' : ' is-solo'}`} style={accent ? { ['--po-accent' as string]: accent } : undefined}>
+      <div className="pf-main">
+        <section className="pf-sec" aria-label={`${own ? 'Your' : `${name}’s`} people`}>
+          <header className="pf-h pf-people-head">
+            <span className="pf-seg" role="tablist" aria-label="Which people">
+              {lists.map(l => {
+                const n = countOf(l.id);
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={kind === l.id}
+                    className={kind === l.id ? 'is-on' : ''}
+                    onClick={() => {
+                      setKind(l.id);
+                      setNotMutual(false);
+                    }}
+                  >
+                    {l.label}
+                    {typeof n === 'number' && <span className="pf-seg-count">{n.toLocaleString()}</span>}
+                  </button>
+                );
+              })}
+            </span>
+            <label className="pf-filter">
+              <Search size={12} aria-hidden="true" />
+              <input
+                type="search"
+                value={filter}
+                onChange={e => setFilter(e.target.value)}
+                onKeyDown={e => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') setFilter('');
+                }}
+                placeholder={`Filter ${active.label.toLowerCase()}`}
+                aria-label={`Filter ${active.label.toLowerCase()} by name or username`}
+              />
+            </label>
+          </header>
+          <div className="pf-people-sub">
+            <span>
+              {own ? active.one : active.id === 'following' ? `People ${name} follows.` : active.others}
+              {filtered && shownTotal !== null && ` ${shownTotal.toLocaleString()} shown.`}
+            </span>
+            {kind !== 'friends' && (
+              <label className="pf-check">
+                <input type="checkbox" checked={notMutual} onChange={e => setNotMutual(e.target.checked)} />
+                {mutualLabel}
+              </label>
+            )}
+          </div>
           <PeopleList
+            key={`${kind}|${notMutual}|${query}|${listEpoch}`}
             username={username}
-            kind="followers"
+            kind={kind}
             signedIn={signedIn}
             own={own}
-            onCountsChanged={onCountsChanged}
-            exclude={friends}
-            emptyText="All friends."
+            onCountsChanged={changed}
+            exceptFriends={notMutual && kind !== 'friends'}
+            query={query}
+            onTotal={onTotal}
+            emptyText={notMutual ? (kind === 'followers' ? 'You follow everyone back.' : `Everyone ${who === 'you' ? 'you follow' : `${name} follows`} follows back.`) : undefined}
+            autoMore
+            grid
           />
-        )}
-      </PageSection>}
-      <PageSection title="Following">
-        {friends === null ? (
-          <p className="soc-muted">Loading…</p>
-        ) : (
-          <PeopleList
-            username={username}
-            kind="following"
-            signedIn={signedIn}
-            own={own}
-            onCountsChanged={onCountsChanged}
-            exclude={friends}
-            emptyText={own ? 'All friends.' : 'No one else.'}
-          />
-        )}
-      </PageSection>
-    </>
+        </section>
+      </div>
+      {own && signedIn && (
+        <aside className="pf-rail">
+          <section className="pf-sec" aria-label="Find people">
+            <header className="pf-h">
+              <h3>Find people</h3>
+            </header>
+            <PeopleSearch
+              signedIn
+              onChange={() => {
+                changed();
+                setListEpoch(e => e + 1);
+              }}
+            />
+          </section>
+          <section className="pf-sec" aria-label="Your profile link">
+            <header className="pf-h">
+              <h3>Your link</h3>
+            </header>
+            <p className="po-small pf-link">
+              <a
+                href={`/${username}`}
+                onClick={e => {
+                  e.preventDefault();
+                  void navigator.clipboard?.writeText(profileUrl(username));
+                }}
+                title="Copy your profile link"
+              >
+                {window.location.host}/{username}
+              </a>
+            </p>
+          </section>
+        </aside>
+      )}
+    </div>
   );
 };
 
 /** Find people by name or username. */
-export const PeopleSearch: React.FC<{ signedIn: boolean }> = ({ signedIn }) => {
+export const PeopleSearch: React.FC<{ signedIn: boolean; onChange?: () => void }> = ({ signedIn, onChange }) => {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PersonSummary[] | null>(null);
   const [error, setError] = useState('');
@@ -344,7 +554,10 @@ export const PeopleSearch: React.FC<{ signedIn: boolean }> = ({ signedIn }) => {
               key={p.username}
               person={p}
               signedIn={signedIn}
-              onChange={relation => setResults(prev => (prev || []).map(x => (x.username === p.username ? { ...x, relation } : x)))}
+              onChange={relation => {
+                setResults(prev => (prev || []).map(x => (x.username === p.username ? { ...x, relation } : x)));
+                onChange?.();
+              }}
             />
           ))}
         </ul>
@@ -736,7 +949,7 @@ export const PublicProfilePage: React.FC<{
         <ProfileTaste key={profile.username} state={taste} name={profile.displayName} accent={accent} scale={rateScale} onOpenItem={onOpenTasteItem} />
       )}
       {(tab === 'history' || tab === 'splats') && (
-        <ProfileActivity tab={tab} onTabChange={() => {}} tree={tree} library={library} libraryTracks={libraryTracks} rateScale={rateScale} />
+        <ProfileActivity tab={tab} onTabChange={() => {}} tree={tree} library={library} libraryTracks={libraryTracks} rateScale={rateScale} accent={accent} />
       )}
       {tab === 'library' && (
         <div className="page-enter">
@@ -744,16 +957,16 @@ export const PublicProfilePage: React.FC<{
         </div>
       )}
       {tab === 'friends' && (
-        <div className="pa-wrap page-enter">
-          <FriendsAndFollowers
-            key={profile.username}
-            username={profile.username}
-            name={profile.displayName}
-            signedIn={signedIn}
-            own={profile.relation.self}
-            onCountsChanged={() => void reloadProfile()}
-          />
-        </div>
+        <ProfileFriends
+          key={profile.username}
+          username={profile.username}
+          name={profile.displayName}
+          signedIn={signedIn}
+          own={profile.relation.self}
+          accent={accent}
+          counts={profile.counts}
+          onCountsChanged={() => void reloadProfile()}
+        />
       )}
     </div>
   );

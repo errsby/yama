@@ -2170,8 +2170,17 @@ export function reportHealProblem(target: HealReportTarget, reason: HealReportRe
   });
 }
 
-export function fetchPeople(username: string, kind: PeopleListKind, offset = 0): Promise<{ people: PersonSummary[]; more: boolean }> {
-  return socialRequest(`${userPath(username)}/${kind}?offset=${offset}`);
+export function fetchPeople(
+  username: string,
+  kind: PeopleListKind,
+  offset = 0,
+  opts: { q?: string; exceptFriends?: boolean; limit?: number } = {}
+): Promise<{ people: PersonSummary[]; more: boolean; total?: number }> {
+  const params = new URLSearchParams({ offset: String(offset) });
+  if (opts.limit) params.set('limit', String(opts.limit));
+  if (opts.q?.trim()) params.set('q', opts.q.trim());
+  if (opts.exceptFriends) params.set('except', 'friends');
+  return socialRequest(`${userPath(username)}/${kind}?${params}`);
 }
 
 export function searchPeople(query: string): Promise<{ people: PersonSummary[] }> {

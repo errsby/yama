@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Info, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { LibraryNode, RateScale, Track } from '../types';
 import { getSystemItems, isSystemNode } from '../types';
 import { formatRatingShort, isRated } from '../ratingUtils';
 import { trackArtNeed } from '../services/artHeal';
 import { CoverArt } from './CoverArt';
-import { PageSection } from './PageShell';
+import './ProfileOverview.css';
 
 /**
  * Profile tabs beyond the crate table: History (what was archived, when) and Splats (recently played).
@@ -16,8 +16,9 @@ import { PageSection } from './PageShell';
 
 export type ProfileTab = 'overview' | 'library' | 'splats' | 'history' | 'friends';
 
-const SPLAT_COUNT = 7;
+const SPLAT_PAGE = 60;
 const HISTORY_PAGE = 40;
+const DAY = 86_400_000;
 
 /** SQLite "YYYY-MM-DD HH:MM:SS" (UTC) or ISO → ms. */
 function parseStamp(raw?: string | null): number | null {
@@ -178,44 +179,105 @@ const FILTERS: Array<{ id: 'all' | HistoryKind; label: string }> = [
   { id: 'rating', label: 'Ratings' },
 ];
 
+const fmt = (n: number) => n.toLocaleString();
+const startOfToday = () => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+/** The page frame every profile tab shares: a wide main column and a side rail, in the owner's accent. */
+const Frame: React.FC<{ accent?: string; main: React.ReactNode; rail?: React.ReactNode; className?: string }> = ({ accent, main, rail, className = '' }) => (
+  <div className={`pf page-enter ${className}${rail ? '' : ' is-solo'}`} style={accent ? { ['--po-accent' as string]: accent } : undefined}>
+    {rail && <aside className="pf-rail">{rail}</aside>}
+    <div className="pf-main">{main}</div>
+  </div>
+);
+
+/** An open section with a small grey heading, as on the Overview tab. */
+const Sec: React.FC<{ title?: string; end?: React.ReactNode; children: React.ReactNode; delay?: number; className?: string }> = ({ title, end, children, delay = 0, className = '' }) => (
+  <section className={`pf-sec ${className}`} style={{ animationDelay: `${Math.min(delay, 8) * 35}ms` }} aria-label={title || undefined}>
+    {(title || end) && (
+      <header className="pf-h">
+        <h3>{title}</h3>
+        {end}
+      </header>
+    )}
+    {children}
+  </section>
+);
+
+const Stats: React.FC<{ items: Array<{ label: string; value: string; hint?: string }> }> = ({ items }) => (
+  <div className="pf-stats">
+    {items.map(t => (
+      <div key={t.label} className="pf-stat" title={t.hint}>
+        <span className="pf-stat-value">{t.value}</span>
+        <span className="pf-stat-label">{t.label}</span>
+      </div>
+    ))}
+  </div>
+);
+
 const ActivityGrid: React.FC<{ events: HistoryEvent[] }> = ({ events }) => {
   const weeks = 12;
-  const cells = useMemo(() => {
-    const today = new Date();
-    const end = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() + 86_400_000;
-    const start = end - weeks * 7 * 86_400_000;
+  const { cells, total, best } = useMemo(() => {
+    const end = startOfToday() + DAY;
+    const start = end - weeks * 7 * DAY;
     const counts = new Array<number>(weeks * 7).fill(0);
     for (const e of events) {
       if (e.at < start || e.at >= end || e.kind === 'rating') continue;
-      const idx = Math.floor((e.at - start) / 86_400_000);
+      const idx = Math.floor((e.at - start) / DAY);
       counts[idx] = (counts[idx] ?? 0) + 1;
     }
     const max = Math.max(1, ...counts);
-    return counts.map((c, i) => ({
-      level: c === 0 ? 0 : Math.min(4, Math.ceil((c / max) * 4)),
-      title: `${new Date(start + i * 86_400_000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${c} addition${c === 1 ? '' : 's'}`,
-    }));
+    let bestIdx = -1;
+    counts.forEach((c, i) => {
+      if (c > 0 && (bestIdx < 0 || c >= (counts[bestIdx] ?? 0))) bestIdx = i;
+    });
+    return {
+      total: counts.reduce((x, y) => x + y, 0),
+      best: bestIdx >= 0 ? { day: dayLabel(start + bestIdx * DAY), n: counts[bestIdx] ?? 0 } : null,
+      cells: counts.map((c, i) => ({
+        level: c === 0 ? 0 : Math.min(4, Math.ceil((c / max) * 4)),
+        title: `${new Date(start + i * DAY).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${c} addition${c === 1 ? '' : 's'}`,
+      })),
+    };
   }, [events]);
-  const total = events.filter(e => e.kind !== 'rating' && e.at >= Date.now() - weeks * 7 * 86_400_000).length;
   return (
-    <div className="pa-grid-card">
-      <div className="pa-grid-head">
-        <span>Archive activity · last {weeks} weeks</span>
-        <span className="mono">{total} addition{total === 1 ? '' : 's'}</span>
-      </div>
+    <div className="pa-grid-wrap">
       <div className="pa-grid" role="img" aria-label={`Archive activity over the last ${weeks} weeks: ${total} additions`}>
         {cells.map((c, i) => (
           <span key={i} className={`pa-cell is-l${c.level}`} title={c.title} />
         ))}
       </div>
+      <p className="po-small">
+        {fmt(total)} addition{total === 1 ? '' : 's'} in the last {weeks} weeks
+        {best ? ` · busiest ${best.day} (${best.n})` : ''}
+      </p>
     </div>
   );
 };
 
-const HistoryTab: React.FC<{ library: LibraryNode[]; scale: RateScale }> = ({ library, scale }) => {
+/** Pills that switch what a list shows, with a count on each (History's kinds, Friends' lists). */
+const Seg = <T extends string>({ items, value, onChange, label }: { items: Array<{ id: T; label: string; count?: number }>; value: T; onChange: (id: T) => void; label: string }) => (
+  <span className="pf-seg" role="group" aria-label={label}>
+    {items.map(i => (
+      <button key={i.id} type="button" className={value === i.id ? 'is-on' : ''} aria-pressed={value === i.id} onClick={() => onChange(i.id)}>
+        {i.label}
+        {typeof i.count === 'number' && <span className="pf-seg-count">{fmt(i.count)}</span>}
+      </button>
+    ))}
+  </span>
+);
+
+const HistoryTab: React.FC<{ library: LibraryNode[]; scale: RateScale; accent?: string }> = ({ library, scale, accent }) => {
   const [filter, setFilter] = useState<'all' | HistoryKind>('all');
   const [shown, setShown] = useState(HISTORY_PAGE);
   const all = useMemo(() => buildHistory(library, scale), [library, scale]);
+  const byKind = useMemo(() => {
+    const out: Record<'all' | HistoryKind, number> = { all: all.length, crate: 0, album: 0, artist: 0, track: 0, rating: 0 };
+    for (const e of all) out[e.kind]++;
+    return out;
+  }, [all]);
   const visible = useMemo(() => all.filter(e => filter === 'all' || e.kind === filter), [all, filter]);
   const groups = useMemo(() => {
     const out: Array<{ day: string; events: HistoryEvent[] }> = [];
@@ -227,71 +289,92 @@ const HistoryTab: React.FC<{ library: LibraryNode[]; scale: RateScale }> = ({ li
     }
     return out;
   }, [visible, shown]);
+  const stats = useMemo(() => {
+    const week = startOfToday() - 6 * DAY;
+    const days = new Set(all.map(e => Math.floor(e.at / DAY)));
+    return [
+      { label: 'Entries', value: fmt(all.length) },
+      { label: 'Last 7 days', value: fmt(all.filter(e => e.at >= week).length) },
+      { label: 'Days active', value: fmt(days.size), hint: 'Days with at least one addition or rating' },
+      ...(all[0] ? [{ label: 'Latest', value: agoLabel(all[0].at) }] : []),
+    ];
+  }, [all]);
 
-  const hasDates = all.length > 0;
+  if (all.length === 0) {
+    return (
+      <Frame
+        accent={accent}
+        className="pf-activity"
+        main={
+          <Sec title="Library history">
+            <p className="po-empty">No dated history yet. Anything added to the library or rated from now on shows here, by day.</p>
+          </Sec>
+        }
+      />
+    );
+  }
+  let delay = 0;
   return (
-    <div className="pa-tab">
-      <PageSection
-        title="Library history"
-        description="Everything added to this library and every rating, newest first. Removals, renames and earlier ratings aren't recorded yet."
-        status={hasDates ? `${all.length} entries` : undefined}
-      >
-        {!hasDates ? (
-          <p className="pa-empty">
-            No dated history yet. Add dates come with the next server update; anything added after that shows here.
-          </p>
-        ) : (
-          <>
+    <Frame
+      accent={accent}
+      className="pf-activity"
+      main={
+        <>
+          <Sec delay={delay++}>
+            <Stats items={stats} />
+          </Sec>
+          <Sec delay={delay++} className="pa-filter-sec">
+            <Seg
+              label="Filter history"
+              items={FILTERS.filter(f => f.id === 'all' || byKind[f.id] > 0).map(f => ({ ...f, count: byKind[f.id] }))}
+              value={filter}
+              onChange={id => {
+                setFilter(id);
+                setShown(HISTORY_PAGE);
+              }}
+            />
+          </Sec>
+          {groups.length === 0 && <p className="po-empty">Nothing of this kind yet.</p>}
+          {groups.map(g => (
+            <Sec key={g.day} title={g.day} delay={delay++} end={<span className="po-small mono">{g.events.length}</span>}>
+              <ol className="po-list">
+                {g.events.map(e => (
+                  <li key={e.id} className="po-row pa-row">
+                    <CoverArt src={e.cover || null} size={36} type={e.coverType} seed={e.seed} rounded={e.coverType === 'artist' ? 'full' : 6} />
+                    <span className="po-row-text">
+                      <span className="pa-row-line">
+                        {e.verb} <strong>{e.name}</strong>
+                        {e.rest ? ` ${e.rest}` : ''}
+                      </span>
+                      {e.detail && <span className="po-row-sub">{e.detail}</span>}
+                    </span>
+                    <span className={`pa-kind is-${e.kind}`}>{KIND_LABEL[e.kind]}</span>
+                    <time className="po-row-end mono" dateTime={new Date(e.at).toISOString()}>
+                      {timeLabel(e.at)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            </Sec>
+          ))}
+          {visible.length > shown && (
+            <button type="button" className="pf-h-action pa-more" onClick={() => setShown(n => n + HISTORY_PAGE)}>
+              Show {Math.min(HISTORY_PAGE, visible.length - shown)} more of {fmt(visible.length - shown)}
+            </button>
+          )}
+        </>
+      }
+      rail={
+        <>
+          <Sec title="Archive activity">
             <ActivityGrid events={all} />
-            <div className="rate-filter-pills pa-filters" role="group" aria-label="Filter history">
-              {FILTERS.map(f => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`rate-filter-pill ${filter === f.id ? 'is-active' : ''}`}
-                  aria-pressed={filter === f.id}
-                  onClick={() => {
-                    setFilter(f.id);
-                    setShown(HISTORY_PAGE);
-                  }}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            {groups.length === 0 && <p className="pa-empty">Nothing of this kind yet.</p>}
-            {groups.map(g => (
-              <div key={g.day} className="pa-day">
-                <h3 className="pa-day-label mono">{g.day}</h3>
-                <ol className="pa-events">
-                  {g.events.map(e => (
-                    <li key={e.id} className="pa-event">
-                      <CoverArt src={e.cover || null} size={32} type={e.coverType} seed={e.seed} rounded={e.coverType === 'artist' ? 'full' : 4} />
-                      <span className={`pa-kind is-${e.kind}`}>{KIND_LABEL[e.kind]}</span>
-                      <div className="pa-event-text">
-                        <span className="pa-event-line">
-                          {e.verb} <strong>{e.name}</strong>
-                          {e.rest ? ` ${e.rest}` : ''}
-                        </span>
-                        {e.detail && <span className="pa-event-detail">{e.detail}</span>}
-                      </div>
-                      <time className="pa-event-time mono" dateTime={new Date(e.at).toISOString()}>
-                        {timeLabel(e.at)}
-                      </time>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ))}
-            {visible.length > shown && (
-              <button type="button" className="feed-tab pa-more" onClick={() => setShown(n => n + HISTORY_PAGE)}>
-                Show {Math.min(HISTORY_PAGE, visible.length - shown)} more
-              </button>
-            )}
-          </>
-        )}
-      </PageSection>
-    </div>
+          </Sec>
+          <Sec title="About history">
+            <p className="po-small">Additions and current ratings, newest first. Removals, renames and earlier ratings aren’t recorded yet.</p>
+          </Sec>
+        </>
+      }
+    />
   );
 };
 
@@ -370,13 +453,14 @@ function computeStats(splat: Splat, all: Splat[], libraryTracks: Track[], librar
   };
 }
 
-const SplatCard: React.FC<{
+
+const SplatRow: React.FC<{
   splat: Splat;
-  stats: SplatStats;
+  stats: SplatStats | null;
   open: boolean;
   onToggle: () => void;
 }> = ({ splat, stats, open, onToggle }) => {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -393,23 +477,24 @@ const SplatCard: React.FC<{
     };
   }, [open, onToggle]);
   const t = splat.track;
-  const blocks: Array<[string, Array<[string, string]>]> = [
-    ['Track', stats.track],
-    ['Album', stats.album],
-    ['Artist', stats.artist],
-  ];
+  const blocks: Array<[string, Array<[string, string]>]> = stats
+    ? [
+        ['Track', stats.track],
+        ['Album', stats.album],
+        ['Artist', stats.artist],
+      ]
+    : [];
   return (
-    <div ref={ref} className={`pa-splat ${open ? 'is-open' : ''}`}>
-      <button type="button" className="pa-splat-btn" aria-expanded={open} onClick={onToggle} aria-label={`${t.t} by ${t.a}: show stats`}>
-        <CoverArt src={t.cover_url || null} size={120} type="album" seed={`${t.a} ${t.al}`} rounded={6} className="pa-splat-cover" heal={trackArtNeed(t)} />
-        <span className="pa-splat-title">{t.t}</span>
-        <span className="pa-splat-artist">{t.a}</span>
-        <span className="pa-splat-when mono">
-          {splat.at ? agoLabel(splat.at) : 'recently'}
-          <Info size={11} aria-hidden="true" />
+    <li ref={ref} className={`pa-li${open ? ' is-open' : ''}`}>
+      <button type="button" className="po-row pa-row is-link" aria-expanded={open} onClick={onToggle} title={`${t.t} · ${t.a}: show stats`}>
+        <CoverArt src={t.cover_url || null} size={36} type="album" seed={`${t.a} ${t.al}`} rounded={6} heal={trackArtNeed(t)} />
+        <span className="po-row-text">
+          <span className="po-row-title">{t.t}</span>
+          <span className="po-row-sub">{[t.a, t.al].filter(Boolean).join(' · ')}</span>
         </span>
+        <span className="po-row-end mono">{splat.at ? timeLabel(splat.at) : ''}</span>
       </button>
-      {open && (
+      {open && stats && (
         <div className="pa-pop" role="dialog" aria-label={`Stats for ${t.t}`}>
           <div className="pa-pop-head">
             <div className="pa-pop-title">
@@ -433,35 +518,144 @@ const SplatCard: React.FC<{
           ))}
         </div>
       )}
-    </div>
+    </li>
   );
 };
 
-const SplatsStrip: React.FC<{
+interface Top {
+  name: string;
+  sub?: string;
+  count: number;
+  cover?: string;
+  seed: string;
+}
+
+function topOf(all: Splat[], keyOf: (t: Track) => string, toTop: (t: Track) => Omit<Top, 'count'>, limit = 5): Top[] {
+  const map = new Map<string, Top>();
+  for (const { track } of all) {
+    const k = keyOf(track);
+    if (!k.replace(/\u0000/g, '')) continue;
+    const hit = map.get(k);
+    if (hit) {
+      hit.count++;
+      if (!hit.cover && track.cover_url) hit.cover = track.cover_url;
+    } else map.set(k, { ...toTop(track), count: 1 });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+const TopList: React.FC<{ items: Top[]; type: string }> = ({ items, type }) => (
+  <ul className="po-list">
+    {items.map((x, i) => (
+      <li key={`${x.name}-${x.sub ?? ''}`} className="po-row">
+        <span className="pf-rank">{i + 1}</span>
+        <CoverArt src={x.cover || null} size={32} type={type} seed={x.seed} rounded={type === 'artist' ? 'full' : 6} />
+        <span className="po-row-text">
+          <span className="po-row-title">{x.name}</span>
+          {x.sub && <span className="po-row-sub">{x.sub}</span>}
+        </span>
+        <span className="po-row-end">{fmt(x.count)}</span>
+      </li>
+    ))}
+  </ul>
+);
+
+const SplatsTab: React.FC<{
   tree: LibraryNode[];
   library: LibraryNode[];
   libraryTracks: Track[];
   scale: RateScale;
-  count?: number;
-}> = ({ tree, library, libraryTracks, scale, count = SPLAT_COUNT }) => {
+  accent?: string;
+}> = ({ tree, library, libraryTracks, scale, accent }) => {
   const all = useMemo(() => splatsOf(tree), [tree]);
   const [open, setOpen] = useState<number | null>(null);
-  const recent = all.slice(0, count);
-  if (recent.length === 0) {
-    return <p className="pa-empty">No splats yet. Plays from Deezer show up here as you listen.</p>;
+  const [shown, setShown] = useState(SPLAT_PAGE);
+  const groups = useMemo(() => {
+    const out: Array<{ day: string; items: Array<{ s: Splat; i: number }> }> = [];
+    all.slice(0, shown).forEach((s, i) => {
+      const day = s.at ? dayLabel(s.at) : 'Earlier';
+      const last = out[out.length - 1];
+      if (last && last.day === day) last.items.push({ s, i });
+      else out.push({ day, items: [{ s, i }] });
+    });
+    return out;
+  }, [all, shown]);
+  const stats = useMemo(() => {
+    const today = startOfToday();
+    const week = today - 6 * DAY;
+    const dated = all.some(s => s.at);
+    return [
+      { label: 'Splats', value: fmt(all.length) },
+      ...(dated
+        ? [
+            { label: 'Today', value: fmt(all.filter(s => s.at && s.at >= today).length) },
+            { label: 'Last 7 days', value: fmt(all.filter(s => s.at && s.at >= week).length) },
+          ]
+        : []),
+      { label: 'Artists', value: fmt(new Set(all.map(s => key(s.track.a))).size) },
+      { label: 'Tracks', value: fmt(new Set(all.map(s => key(s.track.a, s.track.t))).size) },
+    ];
+  }, [all]);
+  const topArtists = useMemo(() => topOf(all, t => key(t.a), t => ({ name: t.a, seed: t.a, cover: undefined })), [all]);
+  const topTracks = useMemo(() => topOf(all, t => key(t.a, t.t), t => ({ name: t.t, sub: t.a, seed: `${t.a} ${t.al}`, cover: t.cover_url })), [all]);
+  const openStats = useMemo(() => {
+    const s = open === null ? null : all[open];
+    return s ? computeStats(s, all, libraryTracks, library, scale) : null;
+  }, [open, all, libraryTracks, library, scale]);
+
+  if (all.length === 0) {
+    return (
+      <Frame
+        accent={accent}
+        className="pf-activity"
+        main={
+          <Sec title="Splats">
+            <p className="po-empty">No splats yet. Plays from Deezer show up here as you listen.</p>
+          </Sec>
+        }
+      />
+    );
   }
+  let delay = 0;
   return (
-    <div className="pa-splats">
-      {recent.map((s, i) => (
-        <SplatCard
-          key={`${s.track.id}-${i}`}
-          splat={s}
-          open={open === i}
-          onToggle={() => setOpen(o => (o === i ? null : i))}
-          stats={open === i ? computeStats(s, all, libraryTracks, library, scale) : { track: [], album: [], artist: [] }}
-        />
-      ))}
-    </div>
+    <Frame
+      accent={accent}
+      className="pf-activity"
+      main={
+        <>
+          <Sec delay={delay++}>
+            <Stats items={stats} />
+          </Sec>
+          {groups.map(g => (
+            <Sec key={g.day} title={g.day} delay={delay++} end={<span className="po-small mono">{g.items.length}</span>}>
+              <ol className="po-list">
+                {g.items.map(({ s, i }) => (
+                  <SplatRow key={`${s.track.id}-${i}`} splat={s} open={open === i} stats={open === i ? openStats : null} onToggle={() => setOpen(o => (o === i ? null : i))} />
+                ))}
+              </ol>
+            </Sec>
+          ))}
+          {all.length > shown && (
+            <button type="button" className="pf-h-action pa-more" onClick={() => setShown(n => n + SPLAT_PAGE)}>
+              Show {Math.min(SPLAT_PAGE, all.length - shown)} more of {fmt(all.length - shown)}
+            </button>
+          )}
+        </>
+      }
+      rail={
+        <>
+          <Sec title="Most splatted artists">
+            <TopList items={topArtists} type="artist" />
+          </Sec>
+          <Sec title="Most splatted tracks">
+            <TopList items={topTracks} type="track" />
+          </Sec>
+          <Sec title="About splats">
+            <p className="po-small">Every play in the Recently Played log, newest first. Select one for its track, album and artist stats.</p>
+          </Sec>
+        </>
+      }
+    />
   );
 };
 
@@ -474,6 +668,8 @@ interface ProfileActivityProps {
   library: LibraryNode[];
   libraryTracks: Track[];
   rateScale: RateScale;
+  /** The owner's profile colour */
+  accent?: string;
 }
 
 /** Tab row for the profile page; the Library tab is the existing crate table, rendered by the caller. */
@@ -511,25 +707,8 @@ export const ProfileTabs: React.FC<
   );
 };
 
-export const ProfileActivity: React.FC<ProfileActivityProps> = ({ tab, tree, library, libraryTracks, rateScale }) => {
-  if (tab === 'history') {
-    return (
-      <div className="pa-wrap page-enter">
-        <PageSection title="Splats" description="The 7 most recent plays. Select one for its track, album and artist stats." status={`${getSystemItems(tree)[0]?.tracks.length ?? 0} in all`}>
-          <SplatsStrip tree={tree} library={library} libraryTracks={libraryTracks} scale={rateScale} />
-        </PageSection>
-        <HistoryTab library={library} scale={rateScale} />
-      </div>
-    );
-  }
-  if (tab === 'splats') {
-    return (
-      <div className="pa-wrap page-enter">
-        <PageSection title="Splats" description="Every play in the Recently Played log, newest first. Select one for its stats." status={`${getSystemItems(tree)[0]?.tracks.length ?? 0} splats`}>
-          <SplatsStrip tree={tree} library={library} libraryTracks={libraryTracks} scale={rateScale} count={60} />
-        </PageSection>
-      </div>
-    );
-  }
+export const ProfileActivity: React.FC<ProfileActivityProps> = ({ tab, tree, library, libraryTracks, rateScale, accent }) => {
+  if (tab === 'history') return <HistoryTab library={library} scale={rateScale} accent={accent} />;
+  if (tab === 'splats') return <SplatsTab tree={tree} library={library} libraryTracks={libraryTracks} scale={rateScale} accent={accent} />;
   return null;
 };

@@ -203,13 +203,12 @@ export async function handleSocialRoute(params: {
     return reportUser(user.userId, accountIdFor(username), body);
   }
   if (PEOPLE_LISTS.has(part as PeopleList) && method === 'GET') {
-    return listPeople(
-      username,
-      part as PeopleList,
-      viewerId,
-      Number(url.searchParams.get('limit') || 50),
-      Number(url.searchParams.get('offset') || 0)
-    );
+    return listPeople(username, part as PeopleList, viewerId, {
+      limit: Number(url.searchParams.get('limit') || 50),
+      offset: Number(url.searchParams.get('offset') || 0),
+      q: url.searchParams.get('q') || '',
+      exceptFriends: url.searchParams.get('except') === 'friends',
+    });
   }
   if (part === 'follow' && user?.authenticated) {
     if (method === 'PUT' || method === 'POST') return { relation: follow(user.userId, username) };

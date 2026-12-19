@@ -263,28 +263,51 @@ function summarize(rows: AccountRow[], viewerId: string | null, db: Database): P
   });
 }
 
-/** Someone's followers, the people they follow, or their friends, newest first. */
-export function listPeople(username: string, list: PeopleList, viewerId: string | null, limit = 50, offset = 0, db: Database = defaultDb) {
+export interface PeopleListOptions {
+  limit?: number;
+  offset?: number;
+  /** Only people whose username or name contains this */
+  q?: string;
+  /** Followers or following without the friends (who follow both ways), for lists shown next to Friends */
+  exceptFriends?: boolean;
+}
+
+/**
+ * Someone's followers, the people they follow, or their friends, newest first, a page at a time.
+ * `total` counts the whole list as filtered (before accounts hidden from the viewer are dropped).
+ */
+export function listPeople(username: string, list: PeopleList, viewerId: string | null, opts: PeopleListOptions = {}, db: Database = defaultDb) {
   const owner = requirePublicAccount(username, db, viewerId);
   if (!visibilityFor(owner.id, viewerId, db).profile) throw new AccountError(PRIVATE_PROFILE, 403);
   if (list === 'followers' && viewerId !== owner.id) throw new AccountError('Followers are only visible to the account owner', 403);
-  const cap = Math.min(Math.max(Math.floor(limit) || 50, 1), 200);
-  const skip = Math.max(Math.floor(offset) || 0, 0);
+  const cap = Math.min(Math.max(Math.floor(Number(opts.limit)) || 50, 1), 200);
+  const skip = Math.max(Math.floor(Number(opts.offset)) || 0, 0);
   const cols = 'u.id, u.username, u.display_name, u.avatar_url, u.status, u.created_at';
-  const active = "u.status = 'active' AND u.username IS NOT NULL";
-  const sql =
+  const where: string[] = ["u.status = 'active'", 'u.username IS NOT NULL'];
+  const args: Array<string | number> = [owner.id];
+  const q = String(opts.q || '').trim().replace(/^@+/, '').toLowerCase().slice(0, 40);
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, m => `\\${m}`)}%`;
+    where.push("(LOWER(u.username) LIKE ? ESCAPE '\\' OR LOWER(u.display_name) LIKE ? ESCAPE '\\')");
+    args.push(like, like);
+  }
+  if (opts.exceptFriends && list === 'followers') where.push('NOT EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = f.followee_id AND x.followee_id = u.id)');
+  if (opts.exceptFriends && list === 'following') where.push('NOT EXISTS (SELECT 1 FROM follows x WHERE x.follower_id = u.id AND x.followee_id = f.follower_id)');
+  const cond = where.join(' AND ');
+  const from =
     list === 'followers'
-      ? `SELECT ${cols} FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND ${active} ORDER BY f.created_at DESC, u.username LIMIT ? OFFSET ?`
+      ? `FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND ${cond}`
       : list === 'following'
-        ? `SELECT ${cols} FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND ${active} ORDER BY f.created_at DESC, u.username LIMIT ? OFFSET ?`
-        : `SELECT ${cols} FROM follows a JOIN follows b ON b.follower_id = a.followee_id AND b.followee_id = a.follower_id
-           JOIN users u ON u.id = a.followee_id WHERE a.follower_id = ? AND ${active}
-           ORDER BY MAX(a.created_at, b.created_at) DESC, u.username LIMIT ? OFFSET ?`;
-  const rows = db.query(sql).all(owner.id, cap + 1, skip) as AccountRow[];
+        ? `FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND ${cond}`
+        : `FROM follows a JOIN follows b ON b.follower_id = a.followee_id AND b.followee_id = a.follower_id
+           JOIN users u ON u.id = a.followee_id WHERE a.follower_id = ? AND ${cond}`;
+  const order = list === 'friends' ? 'MAX(a.created_at, b.created_at) DESC, u.username' : 'f.created_at DESC, u.username';
+  const rows = db.query(`SELECT ${cols} ${from} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, cap + 1, skip) as AccountRow[];
+  const total = (db.query(`SELECT COUNT(*) AS c ${from}`).get(...args) as { c: number } | null)?.c ?? 0;
   const more = rows.length > cap;
   // The owner sees their own lists whole; others don't see accounts hidden from them
   const shown = viewerId === owner.id ? rows.slice(0, cap) : visibleRows(rows.slice(0, cap), viewerId, db);
-  return { people: summarize(shown, viewerId, db), more };
+  return { people: summarize(shown, viewerId, db), more, total };
 }
 
 /** People whose username or name starts with, or contains, `query`. */
