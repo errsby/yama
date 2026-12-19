@@ -1,0 +1,21 @@
+name: CI
+
+# Build and test every push. Deploys are not done from GitHub: they run on the
+# server with scripts/release.sh (dev -> staging -> main/live).
+on:
+  push:
+    branches: [dev, staging, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run build

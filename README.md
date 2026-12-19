@@ -46,3 +46,30 @@ In terminal 2 (Vite client with HMR on port 5173):
 ```bash
 bun run dev:client
 ```
+
+## Branches and releases
+
+Yama ships in two separate steps, each from its own branch and checkout:
+
+| Branch    | Checkout                  | Serves                                   |
+|-----------|---------------------------|------------------------------------------|
+| `dev`     | `/home/err/fmsort-dev`    | local development (API :3201, Vite :5173) |
+| `staging` | `/home/err/fmsort-staging`| beta, https://staging.ymfm.pw (:3101)     |
+| `main`    | `/home/err/fmsort`        | live, https://ymfm.pw (:3001/:3002)       |
+
+1. Work and commit on `dev` in `/home/err/fmsort-dev`. Its `.env` (not committed) points the API at
+   :3201 and the Vite proxy follows it, so `bun run dev:server` + `bun run dev:client` never touch live.
+   It has its own copy of the library/accounts DB in `data/fmsort.db`; the catalogue and media are
+   symlinks to live, so healing and enrichment are switched off there.
+2. `scripts/release.sh staging` merges `dev` into `staging`, runs the tests, builds, swaps `dist`,
+   restarts the staging service if server code changed, and pushes `dev` and `staging`.
+3. Check it on staging.ymfm.pw, then `scripts/release.sh live` fast-forwards `main` to `staging`
+   (live never gets a commit staging hasn't had), does the same checks and swap, tags it
+   `live-<timestamp>` and pushes.
+
+Old builds are kept in `/home/err/fmsort-scratch/backups/dist-<target>-<timestamp>` (10 per target).
+GitHub Actions only builds and tests; it does not deploy.
+
+## License
+
+Public domain, under [the Unlicense](LICENSE).

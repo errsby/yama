@@ -23,6 +23,10 @@ Refer to [AGENT_HANDOFF.md](file:///Users/err/Documents/fmsort/AGENT_HANDOFF.md)
 
 11. **Smart healing, never online rendering**: pages render from local data only. Missing content goes through smart healing (`server/heal/`, client `src/services/smartHeal.ts`: `reportGap`/`useHealed`); never fetch online to render a page. New kinds are one file in `server/heal/kinds/`; catalogue writes go through `server/catalogWrite.ts` and are logged in `heal_log`.
 
+## Branches & Releases
+
+Develop on `dev` in `/home/err/fmsort-dev` (API :3201, own DB copy); never edit `/home/err/fmsort` (live, `main`) or `/home/err/fmsort-staging` (`staging`) directly. Ship with `scripts/release.sh staging` (dev → staging.ymfm.pw), then `scripts/release.sh live` (staging → main → ymfm.pw, fast-forward only). Both test, build into `dist.next`, back up and swap `dist`, restart only on server changes, and push to GitHub (`origin`, public, Unlicense).
+
 ## Common Commands
 
 ```bash
