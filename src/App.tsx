@@ -99,6 +99,7 @@ import { AuthModal } from './components/AuthModal';
 import { SplashScreen, hasSeenSplash, rememberSplash } from './components/SplashScreen';
 import { AccountPanel } from './components/AccountModal';
 import { CoverArt, folderArtUrl } from './components/CoverArt';
+import { HeaderProfileButton } from './components/HeaderProfileCard';
 import { getCratePalette, isCrateArtUrl } from './services/crateArt';
 import { usernameFromPath } from './services/usernames';
 import { guardUnsaved, hasUnsavedChanges } from './services/unsavedGuard';
@@ -9277,65 +9278,39 @@ export const App: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Profile Button in Header (accounts only): avatar with an accent ring, and a hover preview card */}
-                  {authAuthenticated && <div className="hpb-wrap" style={{ '--hpb-accent': profileAccentColor } as React.CSSProperties}>
-                  <button
-                    type="button"
-                    className={`header-settings-btn header-profile-btn hpb ${isProfileMode ? 'active' : ''}`}
-                    onClick={() => {
-                      if (isProfileMode && isProfileNode(activeNode?.id)) {
-                        const fallbackNode = findNodeById(tree, workspaces.find(w => w.id === activeWorkspaceId)?.nodeId || '') || tree[0];
-                        if (fallbackNode) {
-                          selectNode(fallbackNode, true, { exitProfileMode: true });
+                  {/* Profile Button in Header (accounts only): avatar with an accent ring, and a hover card */}
+                  {authAuthenticated && (
+                    <HeaderProfileButton
+                      profile={localProfile}
+                      avatarSrc={localProfile.avatarUrl || deezerSession?.user?.picture || null}
+                      accent={profileAccentColor}
+                      username={authUser?.username || ''}
+                      role={authUser?.role}
+                      stats={profileLibraryStats}
+                      deezerSession={deezerSession}
+                      onProfile={isProfileMode && isProfileNode(activeNode?.id)}
+                      onToggle={() => {
+                        if (isProfileMode && isProfileNode(activeNode?.id)) {
+                          const fallbackNode = findNodeById(tree, workspaces.find(w => w.id === activeWorkspaceId)?.nodeId || '') || tree[0];
+                          if (fallbackNode) {
+                            selectNode(fallbackNode, true, { exitProfileMode: true });
+                          }
+                        } else {
+                          navigateToProfile();
                         }
-                      } else {
-                        navigateToProfile();
+                      }}
+                      onOpenTab={tab =>
+                        guardUnsaved(() => {
+                          if (!(isProfileMode && isProfileNode(activeNode?.id))) navigateToProfile();
+                          setProfileTab(tab);
+                        })
                       }
-                    }}
-                    title={
-                      isProfileMode && isProfileNode(activeNode?.id)
-                        ? 'Back to Library'
-                        : 'Profile (/profile)'
-                    }
-                    aria-label="Profile"
-                  >
-                    <span className="hpb-ring">
-                      <CoverArt
-                        id={LOCAL_PROFILE_NODE_ID}
-                        src={localProfile.avatarUrl || deezerSession?.user?.picture || null}
-                        alt={localProfile.displayName}
-                        size={26}
-                        type="artist"
-                        seed={localProfile.handle || localProfile.displayName}
-                        rounded="full"
-                      />
-                    </span>
-                    <span className="hpb-name">{localProfile.displayName}</span>
-                  </button>
-                  <div className="hpb-preview" aria-hidden="true">
-                    <div className="hpb-preview-banner" />
-                    <div className="hpb-preview-body">
-                      <span className="hpb-ring is-big">
-                        <CoverArt
-                          id={LOCAL_PROFILE_NODE_ID}
-                          src={localProfile.avatarUrl || deezerSession?.user?.picture || null}
-                          alt=""
-                          size={48}
-                          type="artist"
-                          seed={localProfile.handle || localProfile.displayName}
-                          rounded="full"
-                        />
-                      </span>
-                      <div className="hpb-preview-name">{localProfile.displayName}</div>
-                      {localProfile.handle && <div className="hpb-preview-handle">@{localProfile.handle}</div>}
-                      {localProfile.bio && <div className="hpb-preview-bio">{localProfile.bio}</div>}
-                      <div className="hpb-preview-hint">
-                        <span>{isProfileMode && isProfileNode(activeNode?.id) ? 'Back to your library' : 'Open your profile'}</span>
-                        <ChevronRight size={12} aria-hidden="true" />
-                      </div>
-                    </div>
-                  </div>
-                  </div>}
+                      onEdit={() => {
+                        if (!(isProfileMode && isProfileNode(activeNode?.id))) navigateToProfile();
+                        window.setTimeout(() => window.dispatchEvent(new CustomEvent(EDIT_PROFILE_EVENT)), 0);
+                      }}
+                    />
+                  )}
 
                 </div>
 
