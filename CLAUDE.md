@@ -25,7 +25,7 @@ Refer to [AGENT_HANDOFF.md](file:///Users/err/Documents/fmsort/AGENT_HANDOFF.md)
 
 ## Branches & Releases
 
-Two branches: `dev` (beta) and `main` (release). Develop on `dev` in `/home/err/fmsort-dev` (API :3201, own DB copy); never edit `/home/err/fmsort` (live, `main`) or `/home/err/fmsort-staging` (beta checkout, detached at `dev`) directly. `scripts/release.sh beta` publishes `dev` to staging.ymfm.pw; `scripts/release.sh live` fast-forwards `main` to `dev` and ships ymfm.pw. Both test, build into `dist.next`, back up and swap `dist`, restart only on server changes, and push to GitHub (`origin`, public `yama`, Unlicense).
+Two branches: `dev` (beta) and `main` (release). Develop on `dev` in `/home/err/fmsort-dev` (API :3201, own DB copy); never edit `/home/err/fmsort` (live, `main`) or `/home/err/fmsort-staging` (beta checkout, detached at `dev`) directly. `scripts/release.sh beta` publishes `dev` to staging.ymfm.pw; `scripts/release.sh live` fast-forwards `main` to `dev` and ships ymfm.pw. Both test, build into `dist.next`, back up and swap `dist`, restart only on server changes, and push to GitHub (`origin`, public `yama`, Unlicense). A green push to `dev` releases beta automatically: CI's `deploy-beta` job runs `scripts/deploy-beta.sh` on the server over a pinned deploy key (README › Deploys from CI); live stays manual.
 
 ## Common Commands
 

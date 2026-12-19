@@ -1,7 +1,8 @@
 name: CI
 
-# Build and test every push. Deploys are not done from GitHub: they run on the
-# server with scripts/release.sh (beta: dev, release: main).
+# Build and test every push. A push to dev that passes is then released to staging.ymfm.pw:
+# the deploy job logs in to the server and runs scripts/release.sh beta there (pull dev, test,
+# build into dist.next, swap dist, restart only on server changes). Live (main) stays manual.
 on:
   push:
     branches: [dev, main]
@@ -19,3 +20,30 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test
       - run: bun run build
+
+  deploy-beta:
+    # Only pushes to dev on this repo, never pull requests (forks can't reach the server)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: check
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-beta
+      cancel-in-progress: false
+    environment: staging
+    steps:
+      - name: Release dev to staging
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::warning::Deploy secrets are not set (DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS): staging not updated."
+            exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key is pinned on the server to one command (see README: Deploys), so this only asks for a beta release
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "${DEPLOY_USER:-err}@$DEPLOY_HOST" release-beta

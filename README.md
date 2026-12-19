@@ -67,8 +67,23 @@ Two branches: `dev` (beta) and `main` (release).
    same checks and swap, tags it `live-<timestamp>` and pushes `main` and the tag.
 
 The beta shares the live database, so what people do there is real. Old builds are kept in
-`/home/err/fmsort-scratch/backups/dist-<beta|live>-<timestamp>` (10 each). GitHub Actions only builds
-and tests; it does not deploy.
+`/home/err/fmsort-scratch/backups/dist-<beta|live>-<timestamp>` (10 each).
+
+### Deploys from CI
+
+Every push is built and tested by GitHub Actions. A green push to `dev` is then released to staging:
+the `deploy-beta` job logs in to the server with a deploy key that can only run
+`scripts/deploy-beta.sh` (fast-forward `/home/err/fmsort-dev` to `origin/dev`, then `release.sh beta`).
+Live stays a manual `scripts/release.sh live`. One-time setup:
+
+1. On the server: `ssh-keygen -t ed25519 -N '' -f ~/.ssh/yama_deploy`, then add the public key to
+   `~/.ssh/authorized_keys` pinned to the script:
+   `command="/home/err/fmsort-dev/scripts/deploy-beta.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA… yama-deploy`
+2. In the GitHub repo, Settings › Environments › `staging`, add the secrets `DEPLOY_HOST` (the server's IP,
+   not the Cloudflare name), `DEPLOY_USER` (`err`), `DEPLOY_SSH_KEY` (the private key) and
+   `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <ip>`).
+
+Until those secrets exist the job skips with a warning.
 
 ## License
 
