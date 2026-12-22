@@ -1606,6 +1606,8 @@ export interface DiscoverReleaseSummary {
   label: string;
   thumb: string;
   track_count: number;
+  /** Discover artist pages (?tracks=1): the release's tracklist from the catalogue; [] = it holds none */
+  tracks?: DeezerTrackDetail[];
 }
 
 export interface DiscoverTrackSummary {
@@ -1692,9 +1694,40 @@ export async function fetchCatalogArtistDetails(artistId: number | string): Prom
   return fetchBackendJson<DiscoverArtistDetails>(`${API_BASE}/discover/artist/${encodeURIComponent(String(artistId))}`);
 }
 
-/** A Discover artist page: Yama's catalogue only (the same as fetchCatalogArtistDetails). */
+// Discover pages open as fast as they can: an answer (or the request still on its way) is kept for a minute,
+// so a page prefetched from the palette, or opened again, needs no new round trip.
+const DISCOVER_CACHE_MS = 60_000;
+const discoverCache = new Map<string, { at: number; promise: Promise<unknown> }>();
+function cachedDiscover<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
+  const hit = discoverCache.get(key);
+  if (hit && Date.now() - hit.at < DISCOVER_CACHE_MS) return hit.promise as Promise<T | null>;
+  const promise = load().then(
+    value => {
+      if (!value) discoverCache.delete(key);
+      return value;
+    },
+    err => {
+      discoverCache.delete(key);
+      throw err;
+    }
+  );
+  discoverCache.set(key, { at: Date.now(), promise });
+  for (const [k, v] of discoverCache) if (Date.now() - v.at >= DISCOVER_CACHE_MS) discoverCache.delete(k);
+  return promise;
+}
+/** Forgets kept Discover answers (a heal changed the catalogue). */
+export function forgetDiscoverCache(): void {
+  discoverCache.clear();
+}
+
+/**
+ * A Discover artist page: Yama's catalogue only, with every release's tracklist in the same response
+ * (?tracks=1), so the page opens complete in one round trip.
+ */
 export async function fetchDiscoverArtistDetails(artistId: number | string): Promise<DiscoverArtistDetails | null> {
-  return fetchCatalogArtistDetails(artistId);
+  return cachedDiscover(`artist:${artistId}`, () =>
+    fetchBackendJson<DiscoverArtistDetails>(`${API_BASE}/discover/artist/${encodeURIComponent(String(artistId))}?tracks=1`)
+  );
 }
 
 /**
@@ -1706,9 +1739,16 @@ export async function fetchCatalogAlbumDetails(albumId: number | string): Promis
   return fetchBackendJson<DeezerReleaseDetail>(`${API_BASE}/deezer/album/${encodeURIComponent(String(albumId))}`);
 }
 
-/** A Discover album: Yama's catalogue only (the same as fetchCatalogAlbumDetails). */
+/** A Discover album: Yama's catalogue only (fetchCatalogAlbumDetails, kept for a minute like artists). */
 export async function fetchDiscoverAlbumDetails(albumId: number | string): Promise<DeezerReleaseDetail | null> {
-  return fetchCatalogAlbumDetails(albumId);
+  return cachedDiscover(`album:${albumId}`, () => fetchCatalogAlbumDetails(albumId));
+}
+
+/** Starts loading the Discover page a palette result opens, before it is picked. */
+export function prefetchDiscoverPage(kind: 'artist' | 'album', id: number | string | undefined): void {
+  if (id === undefined || id === null || id === '') return;
+  const load = kind === 'artist' ? fetchDiscoverArtistDetails(id) : fetchDiscoverAlbumDetails(id);
+  void load.catch(() => {});
 }
 
 export function discoverAlbumToNode(album: DeezerReleaseDetail): LibraryNode {
@@ -1748,8 +1788,25 @@ export function discoverAlbumToNode(album: DeezerReleaseDetail): LibraryNode {
   };
 }
 
+/** Discover releases the catalogue said it holds no tracks for (an artist response's `tracks: []`). */
+export const discoverReleasesWithoutTracks = new Set<string>();
+
 export function discoverArtistToNode(artist: DiscoverArtistDetails): LibraryNode {
   const nodeId = `discover:artist:${artist.id}`;
+  // Tracklists that came with the artist (?tracks=1). Deezer ids where it gave them; a made-up id that an
+  // earlier release already has is replaced (as the page's discoverFill does for releases it loads)
+  const used = new Set<number>();
+  let nextFree = -1;
+  const uniqueIds = (tracks: Track[]) =>
+    tracks.map(t => {
+      if (!used.has(t.id)) {
+        used.add(t.id);
+        return t;
+      }
+      while (used.has(nextFree)) nextFree -= 1;
+      used.add(nextFree);
+      return { ...t, id: nextFree };
+    });
 
   // A discography can list one release twice (same id): keep the first, so the page and its rows stay distinct
   const seenAlbums = new Set<string>();
@@ -1760,15 +1817,21 @@ export function discoverArtistToNode(artist: DiscoverArtistDetails): LibraryNode
     return true;
   });
   const children: LibraryNode[] = albums.map((alb, idx) => {
+    const id = `discover:album:${alb.id}`;
+    if (Array.isArray(alb.tracks) && alb.tracks.length === 0) discoverReleasesWithoutTracks.add(id);
+    else discoverReleasesWithoutTracks.delete(id);
+    const tracks = alb.tracks?.length
+      ? uniqueIds(discoverAlbumToNode({ ...alb, cover_url: alb.thumb, tracks: alb.tracks } as DeezerReleaseDetail).tracks)
+      : [];
     return {
-      id: `discover:album:${alb.id}`,
+      id,
       parent_id: nodeId,
       type: 'Album',
       name: alb.title,
       sort_order: idx,
       cover_url: alb.thumb,
       children: [],
-      tracks: [],
+      tracks,
       ...((alb.year ? { year: alb.year } : {}) as any),
       ...((alb.format ? { format: alb.format } : {}) as any),
       ...((alb.track_count ? { trackCount: alb.track_count } : {}) as any),
