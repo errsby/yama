@@ -115,6 +115,8 @@ interface SplashScreenProps {
   checking: boolean;
   authRequired: boolean;
   registrationOpen: boolean;
+  /** A short line over the welcome (after an account was deleted). */
+  notice?: string;
   onSignedIn: (result: { user: AuthUserInfo; authenticated: boolean; profile?: LocalProfileData }) => void | Promise<void>;
   onClose: () => void;
 }
@@ -123,6 +125,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   checking,
   authRequired,
   registrationOpen,
+  notice = '',
   onSignedIn,
   onClose,
 }) => {
@@ -484,6 +487,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   <span style={{ width: `${(at / last) * 100}%` }} />
                 </div>
                 <div {...slide('welcome')}>
+                  {notice && (
+                    <p className="spl-notice" role="status">
+                      {notice}
+                    </p>
+                  )}
                   <h2 tabIndex={-1}>{registrationOpen ? 'Start your library' : 'Open your library'}</h2>
                   <p>
                     {registrationOpen
@@ -509,6 +517,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       Continue without an account, saved in this browser
                     </button>
                   )}
+                  {phone && (
+                    <a className="spl-link spl-privacy" href="/privacy" target="_blank" rel="noopener">
+                      Privacy
+                    </a>
+                  )}
                 </div>
 
                 {/* On the phone the card is the welcome alone: its buttons open the full-screen steps */}
@@ -520,6 +533,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       Back
                     </button>
                     <span aria-live="polite">{canGoBack ? `Step ${at} of ${last - 1}` : ''}</span>
+                    {!canGoBack && (
+                      <a className="spl-link spl-privacy" href="/privacy" target="_blank" rel="noopener">
+                        Privacy
+                      </a>
+                    )}
                   </div>
                 )}
               </form>

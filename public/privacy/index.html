@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Privacy Policy · Yama</title>
+    <meta name="description" content="What Yama collects, why, who can see it, and how to delete your account." />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --ground: #09090b;
+        --line: rgba(255, 255, 255, 0.09);
+        --text: #fafafa;
+        --body: #d4d4d8;
+        --muted: #a1a1aa;
+        --faint: #71717a;
+        --sky: #38bdf8;
+        --standout: #f3a87b;
+        --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html { background: var(--ground); -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(1200px 520px at 85% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
+          radial-gradient(900px 480px at -10% 0%, rgba(243, 168, 123, 0.06), transparent 60%),
+          var(--ground);
+        color: var(--body);
+        font: 400 15px/1.65 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        letter-spacing: -0.006em;
+      }
+      a { color: var(--sky); text-underline-offset: 3px; text-decoration-color: rgba(56, 189, 248, 0.4); }
+      a:hover { text-decoration-color: var(--sky); }
+      :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; border-radius: 3px; }
+      header, main, footer {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
+        padding-left: max(22px, env(safe-area-inset-left));
+        padding-right: max(22px, env(safe-area-inset-right));
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: max(22px, env(safe-area-inset-top));
+        padding-bottom: 8px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        color: var(--text);
+        font: 700 19px/1 var(--serif);
+        letter-spacing: -0.02em;
+        text-decoration: none;
+      }
+      .brand img { width: 26px; height: 26px; border-radius: 7px; }
+      .open {
+        padding: 6px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        color: var(--text);
+        font-size: 12.5px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .open:hover { background: rgba(255, 255, 255, 0.06); }
+      main { padding-top: 34px; padding-bottom: 40px; }
+      h1 {
+        margin: 0 0 6px;
+        color: var(--text);
+        font: 700 clamp(34px, 7vw, 48px)/1.05 var(--serif);
+        letter-spacing: -0.025em;
+      }
+      .updated { margin: 0 0 30px; color: var(--faint); font-size: 13px; }
+      h2 {
+        margin: 38px 0 10px;
+        padding-top: 22px;
+        border-top: 1px solid var(--line);
+        color: var(--text);
+        font: 600 23px/1.2 var(--serif);
+        letter-spacing: -0.015em;
+      }
+      p { margin: 0 0 14px; }
+      ul { margin: 0 0 16px; padding-left: 20px; }
+      li { margin: 0 0 7px; }
+      li::marker { color: var(--faint); }
+      strong { color: var(--text); font-weight: 600; }
+      .lead { color: var(--muted); font-size: 16px; }
+      .callout {
+        margin: 18px 0;
+        padding: 16px 18px 6px;
+        border: 1px solid rgba(248, 113, 113, 0.26);
+        border-radius: 12px;
+        background: rgba(127, 29, 29, 0.13);
+      }
+      .callout li::marker { color: #f87171; }
+      .path {
+        padding: 1px 7px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text);
+        font-size: 0.92em;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      footer {
+        padding-top: 18px;
+        padding-bottom: max(28px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--line);
+        color: var(--faint);
+        font-size: 12.5px;
+      }
+      footer a { color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/icon.svg" alt="" width="26" height="26" />Yama</a>
+      <a class="open" href="/">Open Yama</a>
+    </header>
+
+    <main>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated 22 December 2026</p>
+
+      <p class="lead">
+        Yama (“we”) is a music library organiser available at <a href="https://ymfm.pw">ymfm.pw</a> and as an app for
+        iPhone, iPad and Mac. This policy explains what we collect, why, and the choices you have.
+      </p>
+
+      <h2>What we collect</h2>
+      <p>
+        The apps need an account. On the website you can also use Yama without one: your library is then saved only in
+        your browser and never reaches our servers. With an account, we collect only what the service needs to work, and
+        all of it is linked to your account:
+      </p>
+      <ul>
+        <li><strong>Email address</strong>: to create your account and sign you in.</li>
+        <li><strong>Name</strong>: the display name and username you choose for your profile.</li>
+        <li>
+          <strong>Your content</strong>: the library you build (crates, folders, categories, albums, tracks), your
+          ratings, Standouts, notes and reviews, your profile and avatar, the people you follow, items you send to
+          friends, reactions, and reports you make.
+        </li>
+        <li>
+          <strong>Linked services (optional)</strong>: if you link your Deezer account in Settings, we keep its session
+          key with your account so you can play full tracks, and we import your Deezer listening history into Recently
+          Played. If you link Spotify or Apple Music, we keep that link’s token the same way. You can unlink any of them
+          at any time.
+        </li>
+      </ul>
+      <p>
+        We use this data only to provide Yama’s features. We do <strong>not</strong> use it for advertising, we do
+        <strong>not</strong> sell it, and we do <strong>not</strong> track you across other companies’ apps or websites.
+        The app contains no third-party analytics or advertising SDKs.
+      </p>
+      <p>
+        Like most web services, our servers briefly process technical data such as IP addresses to deliver the service
+        and protect it from abuse (for example, rate limiting). The devices you are signed in on are listed, with their
+        IP address and browser, in <span class="path">Account › Security</span> so you can sign them out.
+      </p>
+
+      <h2>Who can see your content</h2>
+      <p>
+        Your profile, ratings, reviews and activity are visible to other people according to your privacy settings,
+        which you can change for each item in <span class="path">Settings › Privacy</span>. You can block anyone and
+        report profiles or content that break the rules.
+      </p>
+
+      <h2>Third-party services</h2>
+      <p>
+        To find music and show cover art, Yama looks up catalogue information from Deezer, Discogs and MusicBrainz.
+        Searches are sent from our servers, not tied to your identity. If you link Deezer, Spotify or Apple Music,
+        playback and history requests are made to that service with your own session, under its terms and privacy
+        policy. The website loads its typefaces from Google Fonts, which receives your IP address when it serves them.
+      </p>
+
+      <h2 id="delete">Keeping and deleting your data</h2>
+      <p>We keep your data while your account exists. You can delete any of your content at any time.</p>
+      <p>
+        You can delete your account yourself, in the app and on the website: open
+        <span class="path">Index › Account</span> and choose <strong>Delete account</strong> at the bottom of the page.
+        You confirm with your password and by typing DELETE. Deletion is <strong>immediate and permanent</strong>; it
+        cannot be undone. It removes from our server:
+      </p>
+      <div class="callout">
+        <ul>
+          <li>your account, email address, password and every sign-in on every device;</li>
+          <li>your library: folders, crates, albums and tracks, with your ratings, reviews, notes, Standouts and completion;</li>
+          <li>your Recently Played history, your linked Deezer, Spotify and Apple Music sessions, and all your settings;</li>
+          <li>your follows and followers (and so your friendships), blocks, and the reports you made;</li>
+          <li>music you sent or received, your notifications, reactions and activity;</li>
+          <li>your profile, username, avatar and any images you uploaded.</li>
+        </ul>
+      </div>
+      <p>
+        Shared catalogue information (artists, albums and their artwork), which is not about you, stays. Where our
+        catalogue change history recorded your account as the one who made a change, that record is anonymised. A
+        library you kept in a browser while signed out stays in that browser until you clear it.
+      </p>
+      <p>
+        If you cannot sign in, you can ask us to delete your account by writing to
+        <a href="mailto:privacy@ymfm.pw">privacy@ymfm.pw</a> from the email address on the account.
+      </p>
+
+      <h2>Children</h2>
+      <p>Yama is not directed at children under 13, and we do not knowingly collect their data.</p>
+
+      <h2>Changes</h2>
+      <p>If this policy changes, we will update the date above and, for significant changes, tell you in the app.</p>
+
+      <h2>Contact</h2>
+      <p>Questions about privacy: <a href="mailto:privacy@ymfm.pw">privacy@ymfm.pw</a>.</p>
+    </main>
+
+    <footer>
+      <a href="/">ymfm.pw</a> · Yama · Archive, share, discover.
+    </footer>
+  </body>
+</html>

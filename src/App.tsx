@@ -101,6 +101,7 @@ import { AsIndexSubpage, closeTopIndexSubpage, getIndexSubpageBelow, leaveIndexS
 import { AuthModal } from './components/AuthModal';
 import { SplashScreen, hasSeenSplash, rememberSplash } from './components/SplashScreen';
 import { AccountPanel } from './components/AccountModal';
+import { DeleteAccountPage } from './components/DeleteAccountPage';
 import { CoverArt, folderArtUrl } from './components/CoverArt';
 import { HeaderProfileButton } from './components/HeaderProfileCard';
 import { getCratePalette, isCrateArtUrl } from './services/crateArt';
@@ -1674,6 +1675,9 @@ export const App: React.FC = () => {
   const [editingLocalProfile, setEditingLocalProfile] = useState(false);
   const pendingProfileEditRef = useRef(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  /** A line on the splash after leaving (an account deleted). */
+  const [splashNotice, setSplashNotice] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   // 'checking' covers the app for a new visitor until we know whether they are signed in
   const [splash, setSplash] = useState<'checking' | 'open' | 'closed'>(() => (hasSeenSplash() ? 'closed' : 'checking'));
@@ -8788,20 +8792,25 @@ export const App: React.FC = () => {
   };
 
   /** The account page in the Index: the account when signed in, a way to sign in otherwise. */
+  // Signing out (or deleting the account) lands on the front door, the splash
+  const landSignedOut = (notice = '') => {
+    collapseIndex();
+    goIndexPage('home');
+    setAuthModalOpen(false);
+    setDeleteAccountOpen(false);
+    setAuthNotice('');
+    setSplashNotice(notice);
+    setSplash('open');
+    void handleAuthChange({ user: null, authenticated: false });
+  };
+
   const renderIndexAccountPage = () =>
     authAuthenticated && authUser ? (
       <AccountPanel
         user={authUser}
         onUserChange={setAuthUser}
-        onSignedOut={() => {
-          // Signing out lands on the front door, the splash
-          collapseIndex();
-          goIndexPage('home');
-          setAuthModalOpen(false);
-          setAuthNotice('');
-          setSplash('open');
-          void handleAuthChange({ user: null, authenticated: false });
-        }}
+        onSignedOut={landSignedOut}
+        onDeleteAccount={() => setDeleteAccountOpen(true)}
       />
     ) : (
       <div className="ix-subpage ix-account-signed-out">
@@ -10875,10 +10884,12 @@ export const App: React.FC = () => {
           checking={splash === 'checking'}
           authRequired={authRequired}
           registrationOpen={registrationOpen}
+          notice={splashNotice}
           onSignedIn={handleAuthChange}
           onClose={() => {
             rememberSplash();
             setSplash('closed');
+            setSplashNotice('');
           }}
         />
       )}
@@ -10919,6 +10930,23 @@ export const App: React.FC = () => {
         }}
         onAuthSuccess={handleAuthChange}
       />
+
+      {/* Index › Account › Delete account (signed in only) */}
+      <AsIndexSubpage
+        id="delete-account"
+        open={deleteAccountOpen && authAuthenticated && !!authUser}
+        title="Delete account"
+        parent="account"
+        onClose={() => setDeleteAccountOpen(false)}
+      >
+        {authUser && (
+          <DeleteAccountPage
+            email={authUser.email}
+            onCancel={() => setDeleteAccountOpen(false)}
+            onDeleted={() => landSignedOut('Your account and everything in it have been deleted.')}
+          />
+        )}
+      </AsIndexSubpage>
 
       {/* Backup / Restore Modal */}
       <AsIndexSubpage

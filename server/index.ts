@@ -2461,6 +2461,17 @@ const server = Bun.serve({
         return errorJson(`API endpoint not found: ${path}`, 404);
       }
 
+      // 14z. The privacy policy: a static page (public/privacy/index.html) that loads no app code, so it opens
+      // on phones too (the phone gate lives in the app's main.tsx)
+      if ((path === '/privacy' || path === '/privacy/') && (method === 'GET' || method === 'HEAD')) {
+        const page = Bun.file('dist/privacy/index.html');
+        if (await page.exists()) {
+          return new Response(page, {
+            headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'public, max-age=600' },
+          });
+        }
+      }
+
       // 15. Static fallback if dist exists
       const distFilePath = 'dist' + (path === '/' ? '/index.html' : path);
       const distFile = Bun.file(distFilePath);

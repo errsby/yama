@@ -94,3 +94,51 @@
     justify-content: flex-start;
   }
 }
+
+/* Privacy link, styled as the page's buttons */
+.account-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  color: #e4e4e7;
+  font-size: 12px;
+  text-decoration: none;
+}
+.account-link-btn:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* Delete account: last on the Account page, set off in red */
+.account-danger-zone {
+  margin-top: 26px;
+  padding: 14px 14px 16px;
+  border: 1px solid rgba(248, 113, 113, 0.28);
+  border-radius: 10px;
+  background: rgba(127, 29, 29, 0.12);
+}
+.ix-account .account-danger-zone .page-section-title { color: #fca5a5; }
+.account-danger-zone .page-actions { margin-top: 10px; }
+
+/* Index › Account › Delete account */
+.account-delete-list {
+  margin: 10px 0 12px;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: #d4d4d8;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.account-delete-list li::marker { color: #f87171; }
+.ix-account.account-delete .page-section:first-child .page-section-title { color: #fca5a5; }
+.account-delete-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.account-delete-actions button { display: inline-flex; align-items: center; gap: 5px; }
+.account-delete-actions button.danger:not(:disabled) { background: #7f1d1d; border-color: #991b1b; color: #fff; }
+.account-delete-actions button.danger:not(:disabled):hover { background: #991b1b; }

@@ -25,6 +25,7 @@ import {
   verifySignIn,
 } from './accounts';
 import { handleAccountRoute } from './accountRoutes';
+import { deleteAccount } from './accountDeletion';
 import { assignUsername, changeUsername, checkUsername, getUsername } from './social';
 import { handleSocialRoute } from './socialRoutes';
 import { parseRole } from '../src/services/roles';
@@ -352,6 +353,16 @@ async function handleRoute(params: AuthRouteParams): Promise<Response | null> {
     }
     const clearCookie = buildSessionCookieHeader('', 0, isSecureRequest(req, url));
     return jsonResp(req, { success: true }, 200, { 'Set-Cookie': clearCookie });
+  }
+
+  // 5b. Delete own account: DELETE /api/auth/account { password }
+  if (path === '/api/auth/account' && method === 'DELETE') {
+    // Never the Local Library user (anonymous visitors when AUTH_REQUIRED is off)
+    if (!user?.authenticated) return errResp(req, 'Sign in first', 401);
+    const body = await req.json().catch(() => ({}));
+    await deleteAccount({ userId: user.userId, password: (body as { password?: unknown })?.password });
+    const clearCookie = buildSessionCookieHeader('', 0, isSecureRequest(req, url));
+    return jsonResp(req, { success: true }, 200, { 'Set-Cookie': clearCookie, 'Cache-Control': 'no-store' });
   }
 
   // Protected routes below require an active user context

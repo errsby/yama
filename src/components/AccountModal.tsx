@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LogOut, UserPlus } from 'lucide-react';
+import { ExternalLink, LogOut, Trash2, UserPlus } from 'lucide-react';
 import { logoutAccount } from '../api';
 import { confirmDiscardUnsaved } from '../services/unsavedGuard';
 import {
@@ -19,6 +19,8 @@ interface Props {
   user: AuthUserInfo;
   onSignedOut: () => void;
   onUserChange: (user: AuthUserInfo) => void;
+  /** Opens Index › Account › Delete account. */
+  onDeleteAccount: () => void;
 }
 
 type Section = 'account' | 'security' | 'people' | 'activity';
@@ -81,7 +83,7 @@ const RoleBadge: React.FC<{ role: UserRole }> = ({ role }) => (
 );
 
 /** Account: the Index drawer's Account page (Index › Account), for a signed-in user. */
-export const AccountPanel: React.FC<Props> = ({ user, onSignedOut, onUserChange }) => {
+export const AccountPanel: React.FC<Props> = ({ user, onSignedOut, onUserChange, onDeleteAccount }) => {
   const [section, setSection] = useState<Section>('account');
   const role = parseRole(user.role);
   const isAdministrator = role === 'administrator';
@@ -107,7 +109,13 @@ export const AccountPanel: React.FC<Props> = ({ user, onSignedOut, onUserChange 
         </div>
       )}
       {current === 'account' && (
-        <AccountSection user={user} role={role} onUserChange={onUserChange} onSignedOut={onSignedOut} />
+        <AccountSection
+          user={user}
+          role={role}
+          onUserChange={onUserChange}
+          onSignedOut={onSignedOut}
+          onDeleteAccount={onDeleteAccount}
+        />
       )}
       {current === 'security' && <SecuritySection email={user.email} />}
       {current === 'people' && <PeopleSection user={user} onUserChange={onUserChange} />}
@@ -121,7 +129,8 @@ const AccountSection: React.FC<{
   role: UserRole;
   onUserChange: Props['onUserChange'];
   onSignedOut: () => void;
-}> = ({ user, role, onUserChange, onSignedOut }) => {
+  onDeleteAccount: () => void;
+}> = ({ user, role, onUserChange, onSignedOut, onDeleteAccount }) => {
   const [email, setEmail] = useState(user.email);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -190,6 +199,26 @@ const AccountSection: React.FC<{
         </form>
         <FeedbackLine feedback={feedback} />
       </PageSection>
+
+      <PageSection title="Privacy">
+        <PageRow title="Privacy policy" description="What Yama keeps, why, and how to remove it.">
+          <a className="account-link-btn" href="/privacy" target="_blank" rel="noopener">
+            <span>Privacy</span>
+            <ExternalLink size={12} />
+          </a>
+        </PageRow>
+      </PageSection>
+
+      <div className="account-danger-zone">
+        <PageSection title="Delete account" description="Removes your account, library and everything tied to it. Immediate and permanent.">
+          <div className="page-actions">
+            <button type="button" className="danger" onClick={onDeleteAccount}>
+              <Trash2 size={13} />
+              <span>Delete account…</span>
+            </button>
+          </div>
+        </PageSection>
+      </div>
     </>
   );
 };

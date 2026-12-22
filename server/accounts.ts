@@ -165,7 +165,7 @@ const USER_COLUMNS =
   'id, email, password_hash, display_name, avatar_url, role, status, created_at, last_login_at';
 
 /** Any sign-in account. The Local Library user is not one: it has no password and cannot be managed. */
-function requireAccount(userId: string, db: Database): UserRow {
+export function requireAccount(userId: string, db: Database): UserRow {
   const row = db.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(userId) as UserRow | null;
   if (!row || row.id === DEFAULT_USER_ID) throw new AccountError('Account not found', 404);
   return row;
@@ -218,7 +218,7 @@ export function insertAccount(
 }
 
 /** Locking out the last administrator could only be undone from the command line. */
-function assertNotLastAdministrator(target: UserRow, db: Database): void {
+export function assertNotLastAdministrator(target: UserRow, db: Database): void {
   if (parseRole(target.role) !== 'administrator' || target.status !== 'active') return;
   const others = db
     .query(`
@@ -288,7 +288,7 @@ export async function verifySignIn(
   return row.id;
 }
 
-async function confirmPassword(userId: string, password: unknown, db: Database): Promise<UserRow> {
+export async function confirmPassword(userId: string, password: unknown, db: Database): Promise<UserRow> {
   const key = `confirm|${userId}`;
   countAttempt(key, 8);
   const row = requireAccount(userId, db);

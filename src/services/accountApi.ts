@@ -64,6 +64,8 @@ export const accountApi = {
     call('/auth/password', 'POST', { currentPassword, newPassword }),
   changeEmail: (email: string, password: string) =>
     call<{ email: string }>('/auth/email', 'POST', { email, password }),
+  /** Removes the account and everything it owns, and signs this device out. */
+  deleteAccount: (password: string) => call<{ success: true }>('/auth/account', 'DELETE', { password }),
 
   accounts: () => call<AccountOverview>('/admin/accounts'),
   createAccount: (params: { email: string; displayName: string; role: UserRole; password: string }) =>
