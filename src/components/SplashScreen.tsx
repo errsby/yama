@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import { ChevronLeft, Laptop, MonitorSmartphone, TabletSmartphone } from 'lucide-react';
 import type { AuthUserInfo, LocalProfileData } from '../types';
 import { createNode, loginAccount, registerAccount } from '../api';
+import { crateArtDataUri, hashString } from '../services/crateArt';
 import './SplashScreen.css';
 
 const SEEN_KEY = 'yamafm_splash_seen';
@@ -30,19 +32,60 @@ const PATHS: Record<Path, Step[]> = {
 };
 const IDEAS = ['Favourites', 'To hear', 'Sundays'];
 
-/** Backdrop covers: Deezer image hashes of real releases, each checked to load at 500 px. */
-const COVERS = [
-  'dc3f58b272e2c795c580c5690ec44243',
-  'c3c2e2a739ed501d01791b16a3fd9ad3',
-  'd69633743530f65bae8dca2a3db93de2',
-  '88aec77a2c4a8ed8dd3c709a9fe418bc',
-  '05a186e0a859a36f9cd51cdae2158fe1',
-  '875f5b50833ff9d7950934bf1792a43a',
-  '4b88942c26d25020a0fd49a7ad304532',
+/** Backdrop: a tilted wall of crate-art covers from fixed, made-up seeds. Drawn in the browser, no network. */
+const WALL_TILES = 80;
+let wallArt: string[] | null = null;
+const wallCovers = () =>
+  (wallArt ??= Array.from({ length: WALL_TILES }, (_, i) =>
+    crateArtDataUri(hashString(`splash-wall-${i}`).toString(16).padStart(8, '0'))
+  ));
+/** The native apps, not released yet: no store badges, no availability claims. */
+const APPS = [
+  { name: 'Mac', Icon: Laptop },
+  { name: 'iPhone & iPad', Icon: TabletSmartphone },
 ];
-const coverOf = (hash: string) => `https://cdn-images.dzcdn.net/images/cover/${hash}/500x500-000000-80-0-0.jpg`;
-/** How long each cover stays behind the page. */
-const COVER_MS = 8000;
+const APP_STATUS = 'Beta coming soon';
+/** Phone widths, or a touch screen in a narrow or short viewport: every step after the welcome is a full screen. */
+const PHONE_QUERY =
+  '(max-width: 520px), (hover: none) and (pointer: coarse) and (max-width: 760px), (hover: none) and (pointer: coarse) and (max-height: 500px)';
+/** The native shell (Capacitor appends this to the user agent): no "Yama for Mac / iPhone" chips inside the app. */
+const IN_APP = typeof navigator !== 'undefined' && /YamaApp/.test(navigator.userAgent);
+
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return phone;
+}
+
+/** Pins the phone's step page to the visual viewport, so its button sits just above the on-screen keyboard. */
+function useVisualViewport(el: React.RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const node = el.current;
+    if (!on || !vv || !node) return;
+    const update = () => {
+      const keyboard = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      node.style.setProperty('--vv-top', `${vv.offsetTop}px`);
+      node.style.setProperty('--vv-height', `${vv.height}px`);
+      // Past ~80 px it is a keyboard, not browser chrome: the home-indicator inset is under it then
+      node.toggleAttribute('data-keyboard', keyboard > 80);
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, [el, on]);
+}
+
 const EMPTY: Record<Field, string> = { email: '', password: '', name: '', first: '' };
 const CLOSE_MS = 350;
 
@@ -110,34 +153,15 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [folderSaved, setFolderSaved] = useState(true);
   const [closing, setClosing] = useState(false);
-  const [loaded, setLoaded] = useState<string[]>([]);
-  const [shown, setShown] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-
-  // Only covers that actually loaded go behind the page; a failed one is never shown
-  useEffect(() => {
-    if (checking) return;
-    let live = true;
-    for (const hash of COVERS) {
-      const img = new Image();
-      img.onload = () => live && setLoaded(list => (list.includes(hash) ? list : [...list, hash]));
-      img.src = coverOf(hash);
-    }
-    return () => {
-      live = false;
-    };
-  }, [checking]);
-
-  // The one moving thing: the backdrop slowly changes cover
-  useEffect(() => {
-    if (loaded.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = window.setInterval(() => setShown(n => n + 1), COVER_MS);
-    return () => window.clearInterval(timer);
-  }, [loaded.length]);
+  const phone = usePhone();
 
   const shownPath: Path = path === 'up' && !registrationOpen ? 'in' : path;
   const steps = PATHS[shownPath];
   const step: Step = steps[at] ?? 'welcome';
+  /** The native phone's stepPage: every step after the welcome is its own full screen */
+  const stepPage = phone && at > 0;
+  useVisualViewport(formRef, stepPage);
 
   // The app stays mounted underneath, out of reach of the keyboard and screen readers
   useEffect(() => {
@@ -149,20 +173,22 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     };
   }, []);
 
-  // Each step change hands focus to the new slide
-  const touched = useRef(false);
-  useEffect(() => {
-    if (!touched.current) return;
+  // Each step change hands focus to the new slide's field, in the same tap: the new slide is rendered first
+  // (flushSync), so the field iOS Safari opens the keyboard for is the visible one. A focus after the slide-in
+  // timer would be outside the gesture and iOS would not show the keyboard.
+  const focusFront = () => {
     const front = formRef.current?.querySelector('[data-at="front"]');
     const target = front?.querySelector<HTMLElement>('input') ?? front?.querySelector<HTMLElement>('h2');
     target?.focus({ preventScroll: true });
-  }, [at, path]);
+  };
 
   const go = (nextPath: Path, nextAt: number, message = '') => {
-    touched.current = true;
-    setPath(nextPath);
-    setAt(nextAt);
-    setError(message);
+    flushSync(() => {
+      setPath(nextPath);
+      setAt(nextAt);
+      setError(message);
+    });
+    focusFront();
   };
 
   const close = () => {
@@ -212,7 +238,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     const problem = problemWith(step, shownPath, values);
     if (problem) {
       setError(problem);
-      formRef.current?.querySelector<HTMLElement>('[data-at="front"] input')?.focus({ preventScroll: true });
+      focusFront();
       return;
     }
     if (steps[at + 1] === 'done') void send();
@@ -233,6 +259,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     hint = '',
     extra?: React.ReactNode
   ) => {
+    // The phone's step pages pin the step's button at the bottom instead
     const message = step === name ? error : '';
     return (
       <div className={`spl-field${message ? ' spl-bad' : ''}`}>
@@ -252,9 +279,11 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
             {...input}
           />
           {extra}
-          <button className="spl-go" disabled={busy}>
-            {action}
-          </button>
+          {!stepPage && (
+            <button className="spl-go" disabled={busy}>
+              {action}
+            </button>
+          )}
         </div>
         <div className="spl-msg" id={`spl-${name}-msg`} role="alert">
           {message || hint}
@@ -267,10 +296,114 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const folder = values.first.trim();
   const signingIn = shownPath === 'in';
   const last = steps.length - 1;
+  /** Steps with a dot: all but the welcome and "You're in" */
+  const inFlow = steps.length - 2;
+  const actionLabel =
+    step === 'password'
+      ? signingIn
+        ? busy
+          ? 'Signing in…'
+          : 'Sign in'
+        : 'Continue'
+      : step === 'first'
+        ? busy
+          ? 'Creating…'
+          : 'Create account'
+        : step === 'done'
+          ? 'Open library'
+          : 'Continue';
+
+  // The steps after the welcome: in the card's grid cell on wider screens, full-screen slides on the phone
+  const stepSlides = (
+    <>
+      <div {...slide('email')}>
+        <h2 tabIndex={-1}>{signingIn ? 'Welcome back' : 'What’s your email?'}</h2>
+        <p>{signingIn ? 'Enter the email on your account.' : 'You’ll sign in with it.'}</p>
+        {field(
+          'email',
+          'Email',
+          { type: 'email', autoComplete: 'username', placeholder: 'you@example.com', autoCapitalize: 'off', spellCheck: false },
+          'Continue'
+        )}
+      </div>
+
+      <div {...slide('password')}>
+        <h2 tabIndex={-1}>{signingIn ? 'Enter your password' : 'Pick a password'}</h2>
+        <p>For {values.email.trim() || 'your account'}</p>
+        {field(
+          'password',
+          'Password',
+          {
+            type: showPassword ? 'text' : 'password',
+            maxLength: 256,
+            autoComplete: signingIn ? 'current-password' : 'new-password',
+            autoCapitalize: 'off',
+            spellCheck: false,
+          },
+          signingIn ? (busy ? 'Signing in…' : 'Sign in') : 'Continue',
+          signingIn ? '' : 'At least 8 characters.',
+          <button
+            type="button"
+            className="spl-peek"
+            aria-pressed={showPassword}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            // Keeps the field focused (and the phone's keyboard up) while toggling
+            onPointerDown={e => e.preventDefault()}
+            onClick={() => setShowPassword(v => !v)}
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
+
+      <div {...slide('name')}>
+        <h2 tabIndex={-1}>What should we call you?</h2>
+        <p>This goes on your profile. You can change it later.</p>
+        {field('name', 'Display name', { maxLength: 40, autoComplete: 'nickname' }, 'Continue')}
+      </div>
+
+      <div {...slide('first')}>
+        <h2 tabIndex={-1}>Make your first folder</h2>
+        <p className="spl-ideas">
+          Try{' '}
+          {IDEAS.map(idea => (
+            <button
+              key={idea}
+              type="button"
+              onPointerDown={e => stepPage && e.preventDefault()}
+              onClick={() => {
+                setValues(v => ({ ...v, first: idea }));
+                setError('');
+              }}
+            >
+              {idea}
+            </button>
+          ))}
+        </p>
+        {field('first', 'Folder name', { maxLength: 40, autoComplete: 'off' }, busy ? 'Creating…' : 'Create account')}
+      </div>
+
+      <div {...slide('done')}>
+        <h2 tabIndex={-1}>You’re in, {name}</h2>
+        <p>
+          {folderSaved
+            ? `${folder} is ready. Search for something you love and file it there.`
+            : `Your account is ready, but ${folder} could not be saved. Make it again from the library.`}
+        </p>
+        {!stepPage && (
+          <div className="spl-choose">
+            <button type="button" className="spl-go" onClick={close}>
+              Open library
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
 
   return createPortal(
     <div
-      className={`spl${closing ? ' spl-closing' : ''}`}
+      className={`spl${closing ? ' spl-closing' : ''}${stepPage ? ' spl-on-steps' : ''}${IN_APP ? ' spl-in-app' : ''}`}
       onKeyDown={e => {
         // Keeps the app's own shortcuts quiet while this is up
         e.stopPropagation();
@@ -280,132 +413,144 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       {!checking && (
         <>
           <div className="spl-ambient" aria-hidden="true">
-            {/* The backdrop: a still of the app itself, dimmed and softened behind the page */}
-            <div className="spl-shot" />
+            {/* The backdrop: generated covers, tilted, drifting slowly (CSS transform only) */}
+            <div className="spl-wall">
+              {wallCovers().map((src, i) => (
+                <img key={i} src={src} alt="" decoding="async" draggable={false} />
+              ))}
+            </div>
           </div>
 
-          <main className="spl-page">
-            <div className="spl-brand">
-              <YamaMark />
-              Yama
-            </div>
-
-            <div className="spl-about">
-              <h1>Archive, share, discover.</h1>
-              <p className="spl-lead">
-                A music library you keep yourself. File albums and tracks into crates, score what you hear, send friends
-                links that open in their apps, and dig through a catalog of 40 million tracks.
-              </p>
-
-            </div>
-
-            <form className="spl-form" ref={formRef} noValidate onSubmit={submit} aria-label="Create an account or sign in">
-              <div className="spl-progress" aria-hidden="true">
-                <span style={{ width: `${(at / last) * 100}%` }} />
-              </div>
-              <div {...slide('welcome')}>
-                <h2 tabIndex={-1}>{registrationOpen ? 'Start your library' : 'Open your library'}</h2>
-                <p>
-                  {registrationOpen
-                    ? 'Four quick steps: email, password, name and a first folder.'
-                    : 'Sign in with the email and password on your account.'}
-                </p>
-                <div className="spl-choose">
-                  {registrationOpen && (
-                    <button type="button" className="spl-go" onClick={() => go('up', 1)}>
-                      Create account
-                    </button>
-                  )}
-                  <button type="button" className={registrationOpen ? 'spl-alt' : 'spl-go'} onClick={() => go('in', 1)}>
-                    Sign in
-                  </button>
-                </div>
-                {!authRequired && (
-                  <button type="button" className="spl-link" onClick={close}>
-                    Continue without an account, saved in this browser
-                  </button>
-                )}
-              </div>
-
-              <div {...slide('email')}>
-                <h2 tabIndex={-1}>{signingIn ? 'Welcome back' : 'What’s your email?'}</h2>
-                <p>{signingIn ? 'Enter the email on your account.' : 'You’ll sign in with it.'}</p>
-                {field('email', 'Email', { type: 'email', autoComplete: 'username', placeholder: 'you@example.com' }, 'Continue')}
-              </div>
-
-              <div {...slide('password')}>
-                <h2 tabIndex={-1}>{signingIn ? 'Enter your password' : 'Pick a password'}</h2>
-                <p>For {values.email.trim() || 'your account'}</p>
-                {field(
-                  'password',
-                  'Password',
-                  {
-                    type: showPassword ? 'text' : 'password',
-                    maxLength: 256,
-                    autoComplete: signingIn ? 'current-password' : 'new-password',
-                  },
-                  signingIn ? (busy ? 'Signing in…' : 'Sign in') : 'Continue',
-                  signingIn ? '' : 'At least 8 characters.',
+          {stepPage ? (
+            // The phone: Back and the step dots on top, a big title, the field near the top, the button pinned
+            // just above the keyboard. A solid page over the wall keeps the field calm.
+            <form
+              className="spl-steps"
+              ref={formRef}
+              noValidate
+              onSubmit={e => {
+                if (step === 'done') {
+                  e.preventDefault();
+                  close();
+                } else submit(e);
+              }}
+              aria-label={signingIn ? 'Sign in' : 'Create an account'}
+            >
+              <div className="spl-steps-top">
+                {canGoBack && (
                   <button
                     type="button"
-                    className="spl-peek"
-                    aria-pressed={showPassword}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword(v => !v)}
+                    className="spl-back"
+                    disabled={busy}
+                    // A tap on Back must not blur the field first: that would drop the keyboard mid-slide
+                    onPointerDown={e => e.preventDefault()}
+                    onClick={back}
                   >
-                    {showPassword ? 'Hide' : 'Show'}
+                    <ChevronLeft aria-hidden="true" />
+                    Back
                   </button>
                 )}
+                {step !== 'done' && (
+                  <div className="spl-dots" role="img" aria-label={`Step ${at} of ${inFlow}`}>
+                    {Array.from({ length: Math.max(inFlow, 0) }, (_, i) => (
+                      <span key={i} data-dot={i === at - 1 ? 'now' : i < at - 1 ? 'past' : 'next'} />
+                    ))}
+                  </div>
+                )}
               </div>
-
-              <div {...slide('name')}>
-                <h2 tabIndex={-1}>What should we call you?</h2>
-                <p>This goes on your profile. You can change it later.</p>
-                {field('name', 'Display name', { maxLength: 40, autoComplete: 'nickname' }, 'Continue')}
-              </div>
-
-              <div {...slide('first')}>
-                <h2 tabIndex={-1}>Make your first folder</h2>
-                <p className="spl-ideas">
-                  Try{' '}
-                  {IDEAS.map(idea => (
-                    <button
-                      key={idea}
-                      type="button"
-                      onClick={() => {
-                        setValues(v => ({ ...v, first: idea }));
-                        setError('');
-                      }}
-                    >
-                      {idea}
-                    </button>
-                  ))}
-                </p>
-                {field('first', 'Folder name', { maxLength: 40, autoComplete: 'off' }, busy ? 'Creating…' : 'Create account')}
-              </div>
-
-              <div {...slide('done')}>
-                <h2 tabIndex={-1}>You’re in, {name}</h2>
-                <p>
-                  {folderSaved
-                    ? `${folder} is ready. Search for something you love and file it there.`
-                    : `Your account is ready, but ${folder} could not be saved. Make it again from the library.`}
-                </p>
-                <div className="spl-choose">
-                  <button type="button" className="spl-go" onClick={close}>
-                    Open library
-                  </button>
-                </div>
-              </div>
-
-              <div className="spl-foot">
-                <button type="button" className="spl-link" hidden={!canGoBack} disabled={busy} onClick={back}>
-                  Back
-                </button>
-                <span aria-live="polite">{canGoBack ? `Step ${at} of ${last - 1}` : ''}</span>
-              </div>
+              <div className="spl-steps-track">{stepSlides}</div>
+              <button className="spl-go spl-pinned" disabled={busy} onPointerDown={e => e.preventDefault()}>
+                {actionLabel}
+              </button>
             </form>
-          </main>
+          ) : (
+            <main className="spl-page">
+              <div className="spl-top">
+                <div className="spl-brand">
+                  <YamaMark />
+                  Yama
+                </div>
+                <span className="spl-pill">
+                  <MonitorSmartphone aria-hidden="true" />
+                  Mac, iPhone & iPad <em>· beta soon</em>
+                </span>
+              </div>
+
+              <div className="spl-about">
+                <h1>Archive, share, discover.</h1>
+                <p className="spl-lead">
+                  A music library you keep yourself. File albums and tracks into crates, score what you hear, send
+                  friends links that open in their apps, and dig through a catalog of 40 million tracks.
+                </p>
+              </div>
+
+              {/* The website advertises the apps; inside the app (Capacitor) the chips are hidden by CSS */}
+              <ul className="spl-apps" aria-label="Yama apps">
+                {APPS.map(({ name, Icon }) => (
+                  <li key={name} className="spl-app">
+                    <Icon aria-hidden="true" />
+                    <span>
+                      <b>
+                        <span className="spl-app-yama">Yama </span>for {name}
+                      </b>
+                      <small>{APP_STATUS}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <form
+                className="spl-form"
+                ref={formRef}
+                noValidate
+                onSubmit={submit}
+                aria-label="Create an account or sign in"
+              >
+                <div className="spl-progress" aria-hidden="true">
+                  <span style={{ width: `${(at / last) * 100}%` }} />
+                </div>
+                <div {...slide('welcome')}>
+                  <h2 tabIndex={-1}>{registrationOpen ? 'Start your library' : 'Open your library'}</h2>
+                  <p>
+                    {registrationOpen
+                      ? 'Four quick steps: email, password, name and a first folder.'
+                      : 'Sign in with the email and password on your account.'}
+                  </p>
+                  <div className="spl-choose">
+                    {registrationOpen && (
+                      <button type="button" className="spl-go" onClick={() => go('up', 1)}>
+                        Create account
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={registrationOpen ? 'spl-alt' : 'spl-go'}
+                      onClick={() => go('in', 1)}
+                    >
+                      Sign in
+                    </button>
+                  </div>
+                  {!authRequired && (
+                    <button type="button" className="spl-link" onClick={close}>
+                      Continue without an account, saved in this browser
+                    </button>
+                  )}
+                </div>
+
+                {/* On the phone the card is the welcome alone: its buttons open the full-screen steps */}
+                {!phone && stepSlides}
+
+                {!phone && (
+                  <div className="spl-foot">
+                    <button type="button" className="spl-link" hidden={!canGoBack} disabled={busy} onClick={back}>
+                      Back
+                    </button>
+                    <span aria-live="polite">{canGoBack ? `Step ${at} of ${last - 1}` : ''}</span>
+                  </div>
+                )}
+              </form>
+            </main>
+          )}
         </>
       )}
     </div>,

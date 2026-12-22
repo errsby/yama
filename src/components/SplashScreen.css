@@ -1,6 +1,6 @@
 /* Splash screen: the app's front door. Same ground, glass, type and accent as the app (index.css). The page is
-   carried by a full-bleed blurred album-art backdrop (the app's .app-ambient treatment) that slowly changes cover.
-   No imitation app UI. Full width. Nested under .spl so nothing leaks into the app. */
+   carried by a tilted wall of generated crate-art covers (src/services/crateArt.ts, made-up seeds, drawn in the
+   browser) that drifts very slowly. Full width. Nested under .spl so nothing leaks into the app. */
 .spl {
   --ground: #09090b;
   --glass: rgba(15, 15, 19, 0.62);
@@ -32,7 +32,7 @@
   button, input { font: inherit; color: inherit; letter-spacing: inherit; }
   :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
-  /* ---------- Backdrop: the app's ambient blur, one layer per loaded cover so they crossfade ---------- */
+  /* ---------- Backdrop: the cover wall, dimmed so the text reads ---------- */
   .spl-ambient {
     position: fixed;
     inset: 0;
@@ -47,32 +47,32 @@
       content: '';
       position: absolute;
       inset: 0;
-      /* Only as dark as the text needs: heavier at the bottom-left headline, light elsewhere */
+      /* Dims the wall (no filter on the moving layer), heavier behind the headline and at the bottom */
       background:
-        linear-gradient(90deg, rgba(9, 9, 11, 0.5) 0%, rgba(9, 9, 11, 0.15) 55%, rgba(9, 9, 11, 0.3) 100%),
-        linear-gradient(180deg, rgba(9, 9, 11, 0) 40%, rgba(9, 9, 11, 0.55) 100%);
+        linear-gradient(90deg, rgba(9, 9, 11, 0.82) 0%, rgba(9, 9, 11, 0.35) 52%, rgba(9, 9, 11, 0.45) 100%),
+        linear-gradient(180deg, rgba(9, 9, 11, 0.1) 30%, rgba(9, 9, 11, 0.8) 100%),
+        rgba(9, 9, 11, 0.38);
     }
   }
-  .spl-shot {
+  /* 80 covers in a rotated grid, wider than the screen so the tilt and the drift never show an edge. One composited
+     layer; the drift is a transform, paused under reduced motion. Tall screens get 6 columns, so more rows. */
+  .spl-wall {
     position: absolute;
-    inset: -8px;
-    background: url('/splash-backdrop-v2.webp') center top / cover no-repeat;
-    filter: brightness(0.85);
-    animation: spl-shot-in 1.2s ease both;
+    left: -140px;
+    top: -240px;
+    width: calc(100vw + 420px);
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 14px;
+    transform: rotate(-9deg);
+    will-change: transform;
+    animation: spl-drift 90s linear infinite alternate, spl-wall-in 1.2s ease both;
+    img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; user-select: none; }
   }
-  @media (max-width: 720px) { .spl-shot { background-position: left top; filter: brightness(0.55); } }
-  @media (prefers-reduced-motion: reduce) { .spl-shot { animation: none; } }
-  .spl-ambient-art {
-    position: absolute;
-    inset: -120px;
-    background-size: cover;
-    background-position: center 30%;
-    filter: blur(80px) saturate(1.7) brightness(0.62);
-    transform: scale(1.1);
-    opacity: 0;
-    transition: opacity 2.4s ease;
-    &[data-on='true'] { opacity: 1; }
+  @media (max-aspect-ratio: 1/1) {
+    .spl-wall { left: -90px; top: -80px; width: calc(100vw + 230px); grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
   }
+  @media (prefers-reduced-motion: reduce) { .spl-wall { animation: none; } }
 
   /* ---------- Layout: the whole viewport, headline bottom-left, sign-in on the right ---------- */
   .spl-page {
@@ -81,13 +81,38 @@
     background: transparent;
     min-height: 100%;
     width: 100%;
-    padding: clamp(16px, 3.5vh, 32px) var(--pad) clamp(24px, 6vh, 64px);
+    /* Inside the safe area: the logo clears the notch / Dynamic Island, the bottom the home indicator (viewport-fit=cover) */
+    padding:
+      calc(clamp(16px, 3.5vh, 32px) + env(safe-area-inset-top, 0px))
+      calc(var(--pad) + env(safe-area-inset-right, 0px))
+      calc(clamp(24px, 6vh, 64px) + env(safe-area-inset-bottom, 0px))
+      calc(var(--pad) + env(safe-area-inset-left, 0px));
     display: grid;
-    grid-template: auto 1fr / minmax(0, 1fr) minmax(320px, 420px);
+    grid-template: auto 1fr auto / minmax(0, 1fr) minmax(320px, 420px);
     gap: clamp(20px, 4vh, 40px) clamp(32px, 6vw, 120px);
   }
-  .spl-brand {
+  .spl-top {
     grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .spl-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #e4e4e7;
+    svg { width: 16px; height: 16px; stroke-width: 1.75; }
+    em { font-style: normal; font-weight: 500; color: var(--muted); }
+  }
+  .spl-brand {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -97,7 +122,7 @@
     svg { height: 24px; width: 28px; }
   }
 
-  .spl-about { display: grid; gap: 16px; align-self: end; }
+  .spl-about { display: grid; gap: 16px; align-self: end; grid-area: 2 / 1; }
   .spl-about h1 {
     font-family: var(--serif);
     font-weight: 700;
@@ -109,9 +134,37 @@
   }
   .spl-lead { max-width: 56ch; color: #e4e4e7; font-size: 16px; line-height: 1.55; }
 
+  /* The native apps, as Yama chips with a Lucide device glyph. Not links until there is a beta to join. */
+  .spl-apps {
+    grid-area: 3 / 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: -8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .spl-app {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 11px;
+    border-radius: 10px;
+    background: rgba(15, 15, 19, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    line-height: 1.2;
+    svg { width: 20px; height: 20px; flex: none; stroke-width: 1.75; color: #e4e4e7; }
+    b { display: block; font-size: 13px; font-weight: 600; }
+    b::first-letter { text-transform: uppercase; }
+    small { display: block; font-size: 11.5px; color: var(--muted); }
+  }
+
   /* ---------- Right: the sign-in panel ---------- */
   .spl-form {
     position: relative;
+    grid-area: 2 / 2 / 4;
     display: grid;
     align-self: end;
     background: var(--glass);
@@ -245,21 +298,125 @@
   }
 
   /* ---------- Smaller screens: one column, headline above the form ---------- */
+  /* The wall shows at the top; headline, form and the app chips sit at the bottom */
   @media (max-width: 900px) {
-    .spl-page { grid-template: auto auto auto / minmax(0, 1fr); align-content: start; }
-    .spl-about { align-self: start; padding-top: clamp(8px, 6vh, 48px); }
-    .spl-form { align-self: start; }
-    .spl-ambient::after { background: linear-gradient(180deg, rgba(9, 9, 11, 0.35) 0%, rgba(9, 9, 11, 0.6) 100%); }
+    .spl-page { display: flex; flex-direction: column; gap: 16px; }
+    .spl-about { margin-top: auto; padding-top: clamp(8px, 6vh, 48px); }
+    .spl-apps { order: 1; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .spl-app { padding: 8px 10px; }
+    .spl-app-yama, .spl-pill { display: none; }
+    .spl-ambient::after {
+      background: linear-gradient(180deg, rgba(9, 9, 11, 0.15) 0%, rgba(9, 9, 11, 0.55) 26%, rgba(9, 9, 11, 0.94) 44%, var(--ground) 58%);
+    }
   }
   @media (max-width: 520px) {
     .spl-slide { padding: 20px 18px 6px; }
     .spl-foot { padding: 0 18px 12px; }
   }
 
+  /* Inside the native shell (Capacitor, "YamaApp" in the user agent) this is the app: no app chips or pill */
+  &.spl-in-app .spl-apps, &.spl-in-app .spl-pill { display: none; }
+
+  /* ---------- The phone: every step after the welcome is a full screen (native stepPage) ---------- */
+  /* Back at the top left under the status bar, the dots on the right, a big title, the field near the top, the
+     step's button pinned above the keyboard (the page follows the visual viewport) or the home indicator. */
+  &.spl-on-steps { overflow: hidden; }
+  .spl-steps {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-height, 100%);
+    display: flex;
+    flex-direction: column;
+    padding: 0 calc(20px + env(safe-area-inset-right, 0px)) 0 calc(20px + env(safe-area-inset-left, 0px));
+    background:
+      radial-gradient(90% 50% at 15% 0%, rgba(11, 31, 55, 0.9) 0%, transparent 70%),
+      var(--ground);
+    overscroll-behavior: none;
+    animation: spl-steps-in 0.25s ease-out;
+  }
+  .spl-steps-top {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: calc(44px + max(env(safe-area-inset-top, 0px), 4px));
+    padding-top: max(env(safe-area-inset-top, 0px), 4px);
+  }
+  .spl-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0 8px 0 0;
+    background: none;
+    border: 0;
+    color: #e4e4e7;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    svg { width: 18px; height: 18px; stroke-width: 2; }
+    &:disabled { opacity: 0.6; }
+  }
+  .spl-dots {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+    span {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.18);
+      transition: width 0.3s ease-out, background-color 0.3s ease-out;
+    }
+    [data-dot='past'] { background: rgba(255, 255, 255, 0.45); }
+    [data-dot='now'] { width: 18px; background: var(--sky); }
+  }
+  /* The slides share one cell and push in sideways, full width, like a slideshow; clipped, never scrollable
+     (overflow: clip), so focusing a field can't scroll the track */
+  .spl-steps-track {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    margin: 0 -20px;
+    overflow: hidden;
+    overflow: clip;
+  }
+  .spl-steps .spl-slide {
+    grid-area: 1 / 1;
+    padding: 28px 20px 0;
+    gap: 14px;
+    transition: opacity 0.3s ease-out, transform 0.3s ease-out, visibility 0s linear 0.3s;
+    &[data-at='front'] { transition-delay: 0s; }
+    &[data-at='past'] { transform: translateX(-100%); }
+    &[data-at='next'], &[data-at='off'] { transform: translateX(100%); }
+    /* Newsreader 34/700, -0.02em; its line 15 muted */
+    h2 { font-size: 34px; line-height: 1.06; letter-spacing: -0.02em; text-wrap: balance; }
+    > p { font-size: 15px; line-height: 1.5; }
+    .spl-ideas { font-size: 15px; }
+    .spl-field { margin-top: 8px; label { font-size: 13px; line-height: 18px; } }
+    /* 17 px text in a 46 tall field (also keeps iOS Safari from zooming in on focus) */
+    .spl-box { padding: 4px 4px 4px 12px; input { min-height: 46px; font-size: 17px; } }
+  }
+  .spl-pinned {
+    flex: none;
+    width: 100%;
+    min-height: 52px;
+    margin: 16px 0 calc(env(safe-area-inset-bottom, 0px) + 12px);
+    border-radius: 12px;
+    font-size: 16px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* The keyboard covers the home indicator: 12 above the keyboard */
+  .spl-steps[data-keyboard] .spl-pinned { margin-bottom: 12px; }
+
   @media (prefers-reduced-motion: reduce) {
-    .spl-ambient-art, .spl-slide, .spl-progress span { transition: none; }
+    .spl-slide, .spl-progress span, .spl-steps .spl-slide, .spl-dots span { transition: none; }
+    .spl-steps { animation: none; }
   }
 }
+@keyframes spl-steps-in { from { opacity: 0; } }
 
 /* ---------- The same sign-in panel as a dialog over the app (AuthModal) ---------- */
 .spl.spl-dialog {
@@ -328,4 +485,5 @@
   .spl-dialog-head { display: none; }
 }
 
-@keyframes spl-shot-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spl-wall-in { from { opacity: 0; } }
+@keyframes spl-drift { to { transform: rotate(-9deg) translate(-150px, -60px); } }
