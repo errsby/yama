@@ -79,7 +79,7 @@ export interface HealKind<N = any> {
   validate(need: N, res: Resolution, ctx: HealContext): Verdict;
   plan(need: N, res: Resolution, ctx: HealContext): Change[];
   /** A stored fix that the client says is wrong again (art: the picture that just failed to load). */
-  isStale?(need: N, value: unknown): boolean;
+  isStale?(need: N, value: unknown, ctx?: HealContext): boolean;
   /** What the reporter is told about a finished job, when the kind can say more than fixed / not fixed. */
   said?(need: N, res: Resolution, status: 'fixed' | 'review' | 'held'): string;
   /** The value clients get once fixed (art: the URL). */

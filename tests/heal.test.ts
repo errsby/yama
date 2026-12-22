@@ -329,3 +329,47 @@ test('reports: queued at the top, and the reporter is told how it went', () => {
   `
   );
 });
+
+test('art: a stored cover that stopped loading is swapped for everyone, in every tree the server sends', () => {
+  run(
+    'art-broken',
+    `
+    const { createNode, createTrack, getFullTree } = await import('./server/db.ts');
+    const { fillTreeHealed } = await import('./server/heal/fill.ts');
+    deezer['/search/album?q=' + encodeURIComponent('Burial Untrue') + '&limit=10'] = { data: [{ id: 900, title: 'Untrue', artist: { name: 'Burial' }, cover_xl: 'https://cdn-images.dzcdn.net/images/cover/abc123/1000x1000.jpg' }] };
+    const dead = 'https://old.example/untrue.jpg';
+    const fresh = 'https://cdn-images.dzcdn.net/images/cover/abc123/1000x1000.jpg';
+    const need = { kind: 'art', target: 'album', artist: 'Burial', album: 'Untrue' };
+
+    // One browser sees the stored cover fail: a job finds the art and records the swap
+    assert.equal(requestHeal([{ ...need, broken: dead }], 'render')[0].status, 'pending');
+    await settleHealForTests(db);
+    assert.deepEqual(requestHeal([{ ...need, broken: dead }], 'render')[0], { status: 'fixed', value: fresh });
+
+    // Any library still holding the dead address gets the fix in its tree (no browser has to fail first)
+    const album = createNode({ parent_id: null, type: 'Album', name: 'Untrue' });
+    createTrack({ node_id: album.id, t: 'Archangel', a: 'Burial', al: 'Untrue', cover_url: dead });
+    db.prepare('UPDATE nodes SET cover_url = ? WHERE id = ?').run(dead, album.id);
+    const tree = fillTreeHealed(getFullTree());
+    const node = tree.find(n => n.id === album.id);
+    assert.equal(node.cover_url, fresh);
+    assert.equal(node.tracks[0].cover_url, fresh);
+    // Another item with the same dead address is left alone: swaps are per item
+    const other = createNode({ parent_id: null, type: 'Album', name: 'Kindred' });
+    createTrack({ node_id: other.id, t: 'Loner', a: 'Burial', al: 'Kindred', cover_url: dead });
+    assert.equal(fillTreeHealed(getFullTree()).find(n => n.id === other.id).tracks[0].cover_url, dead);
+
+    // A different broken picture of the same album: found art is reused, no new online lookup
+    const before = asked.length;
+    assert.equal(requestHeal([{ ...need, broken: 'https://older.example/u.jpg' }], 'render')[0].status, 'pending');
+    await settleHealForTests(db);
+    assert.equal(asked.length, before);
+    assert.equal(requestHeal([{ ...need, broken: 'https://older.example/u.jpg' }], 'render')[0].value, fresh);
+    // A plain ask (nothing broken) is answered at once
+    assert.deepEqual(requestHeal([need], 'render')[0], { status: 'fixed', value: fresh });
+    // Not an image address: answered, never queued over and over
+    requestHeal([{ ...need, broken: 'blob:abc' }], 'render');
+    assert.equal(requestHeal([{ ...need, broken: 'blob:abc' }], 'render')[0].status, 'fixed');
+  `
+  );
+});

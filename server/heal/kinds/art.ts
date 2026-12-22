@@ -31,6 +31,18 @@ export function artKey(req: { target?: string; kind?: string; artist: string; al
   return album ? `album:${artist}|${album}` : '';
 }
 
+/**
+ * heal_values key for "this picture stopped loading: show that one instead". Keyed by the item and the
+ * dead address, so responses can swap a stored cover that broke (fill.ts) for every viewer, not only for
+ * the browser that saw it fail.
+ */
+export const brokenFixKey = (req: { target?: string; kind?: string; artist: string; album?: string }, broken: string): string => {
+  const k = artKey(req);
+  return k && broken ? `artfix:${k}|${broken}` : '';
+};
+
+
+
 type Finder = (req: { kind: 'artist' | 'album'; artist: string; album?: string }) => Promise<{ url: string; source: string } | null>;
 let testFinder: Finder | null = null;
 /** Tests swap the online lookup for their own. */
@@ -40,6 +52,10 @@ export function setArtFinderForTests(f: Finder | null): void {
 }
 
 const isImage = (u: string) => /^https?:\/\//.test(u) && !/\/images\/(?:cover|artist)\/\//.test(u);
+
+/** A broken picture whose swap still has to be recorded (only real image addresses get one). */
+const swapMissing = (ctx: HealContext, need: ArtNeed) =>
+  Boolean(need.broken) && isImage(need.broken) && !ctx.app.query('SELECT 1 FROM heal_values WHERE key = ?').get(brokenFixKey(need, need.broken));
 
 async function findOnline(need: ArtNeed, ctx: HealContext): Promise<{ url: string; source: string; confidence: number } | null> {
   if (testFinder) {
@@ -92,12 +108,16 @@ export const art: HealKind<ArtNeed> = {
 
   answer(need, ctx) {
     const row = ctx.app.query("SELECT url FROM art_assets WHERE key = ? AND status = 'found'").get(artKey(need)) as { url: string } | null;
-    // Found, unless the page says that picture stopped loading
-    if (row?.url && row.url !== need.broken) return { status: 'fixed', value: row.url };
+    // Found, unless the page says that picture stopped loading. A broken picture nobody has replaced yet
+    // goes through a job (a quick one: the found art is used), so the swap is recorded for everyone.
+    if (row?.url && row.url !== need.broken && !swapMissing(ctx, need)) return { status: 'fixed', value: row.url };
     return null;
   },
 
   async resolve(need, ctx) {
+    // Art already found for this item (a broken picture elsewhere is being replaced)
+    const stored = ctx.app.query("SELECT url FROM art_assets WHERE key = ? AND status = 'found'").get(artKey(need)) as { url: string } | null;
+    if (stored?.url && isImage(stored.url) && stored.url !== need.broken) return { source: 'stored', confidence: 0.9, data: { url: stored.url } };
     // Local first: the shared catalogue may already hold this picture
     const cat = ctx.catalog;
     if (cat) {
@@ -125,6 +145,9 @@ export const art: HealKind<ArtNeed> = {
   plan(need, res: Resolution, ctx: HealContext) {
     const url = String(res.data.url);
     const changes: Change[] = [{ op: 'art', db: 'app', key: artKey(need), kind: need.target, artist: need.artist, album: need.album, url, source: res.source }];
+    // The picture that failed is swapped for this one in every response that still carries it
+    const fixKey = need.broken && isImage(need.broken) ? brokenFixKey(need, need.broken) : '';
+    if (fixKey) changes.push({ op: 'value', db: 'app', key: fixKey, kind: 'art', value: url, source: res.source, confidence: res.confidence });
     // A catalogue album with no cover of its own gets this one too (it is a Deezer image hash or a URL)
     if (need.target === 'album' && ctx.catalog && res.source !== 'catalog') {
       const al = need.catalogAlbumId
@@ -138,7 +161,8 @@ export const art: HealKind<ArtNeed> = {
     return changes;
   },
 
-  isStale: (need, value) => Boolean(need.broken) && value === need.broken,
+  // A broken picture is looked at again when it is the fix itself, or when its swap was never recorded
+  isStale: (need, value, ctx) => Boolean(need.broken) && (value === need.broken || (ctx ? swapMissing(ctx, need) : false)),
 
   valueOf: (_need, res) => String(res.data.url),
 };

@@ -1,10 +1,11 @@
 /**
  * Healed values in responses: a library tree is sent with its blanks filled from what smart healing found
- * (artwork from art_assets, track length / year / ISRC from heal_values). The stored rows stay as they are.
+ * (artwork from art_assets, track length / year / ISRC from heal_values), and stored covers that stopped
+ * loading swapped for the picture found in their place. The stored rows stay as they are.
  */
 import type { Database } from 'bun:sqlite';
 import { db as defaultDb } from '../db';
-import { artKey } from './kinds/art';
+import { artKey, brokenFixKey } from './kinds/art';
 import { detailsKey } from './kinds/details';
 import { requestHeal } from './pipeline';
 
@@ -24,6 +25,28 @@ export function fillTreeHealed<T extends { type?: string; name?: string; cover_u
     if (!artMemo.has(key)) artMemo.set(key, ((readArt.get(key) as { url: string } | null)?.url) || '');
     return artMemo.get(key) || '';
   };
+  // A stored cover that stopped loading somewhere, and was replaced: the replacement, for everyone.
+  // A replacement can break too, so the swaps are followed a few steps.
+  const fixMemo = new Map<string, string>();
+  const swapped = (req: { target: 'artist' | 'album'; artist: string; album?: string }, url: string): string => {
+    const memoKey = `${artKey(req)}|${url}`;
+    const hit = fixMemo.get(memoKey);
+    if (hit !== undefined) return hit;
+    let cur = url;
+    for (let hops = 0; hops < 4; hops++) {
+      const k = brokenFixKey(req, cur);
+      const row = k ? (readValue.get(k) as { value: string } | null) : null;
+      if (!row) break;
+      let next = '';
+      try {
+        next = String(JSON.parse(row.value) || '');
+      } catch {}
+      if (!next || next === cur) break;
+      cur = next;
+    }
+    fixMemo.set(memoKey, cur);
+    return cur;
+  };
   const detail = (t: any): Record<string, any> | null => {
     const k = detailsKey(t.a || '', t.t || '');
     if (!k) return null;
@@ -34,17 +57,21 @@ export function fillTreeHealed<T extends { type?: string; name?: string; cover_u
     for (const n of nodes) {
       const name = n.name || '';
       const artist = n.type === 'Artist' ? name : artistName;
-      if (!n.cover_url) {
-        if (n.type === 'Artist') n.cover_url = art({ target: 'artist', artist: name }) || n.cover_url;
-        else if (n.type === 'Album') {
-          const by = artist || n.tracks?.find((t: any) => t?.a)?.a || '';
-          if (by) n.cover_url = art({ target: 'album', artist: by, album: name }) || n.cover_url;
-        }
+      const nodeReq =
+        n.type === 'Artist'
+          ? ({ target: 'artist', artist: name } as const)
+          : n.type === 'Album'
+            ? ({ target: 'album', artist: artist || n.tracks?.find((t: any) => t?.a)?.a || '', album: name } as const)
+            : null;
+      if (nodeReq && nodeReq.artist) {
+        if (!n.cover_url) n.cover_url = art(nodeReq) || n.cover_url;
+        else n.cover_url = swapped(nodeReq, n.cover_url);
       }
       const here = n.type === 'Album' ? n.cover_url || albumCover : albumCover;
       for (const t of n.tracks || []) {
         if (!t) continue;
         if (!t.cover_url) t.cover_url = here || (t.a && t.al ? art({ target: 'album', artist: t.a, album: t.al }) : '') || t.cover_url;
+        else if (t.a && t.al) t.cover_url = swapped({ target: 'album', artist: t.a, album: t.al }, t.cover_url);
         if (!t.len || !t.y || blankIsrc(t.isrc)) {
           const d = detail(t);
           if (d) {

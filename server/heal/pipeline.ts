@@ -116,13 +116,19 @@ export function requestHeal(rawItems: unknown, trigger: Trigger = 'render', app:
         queued = true;
         return { status: 'pending' };
       }
-      if (row.status === 'held') return { status: 'held' };
+      // A fix the page says is wrong again (a picture that stopped loading) gets a fresh look, even when the
+      // last job was held for catalogue writes: the part it can write for everyone should not wait on that
+      const stale = (row.status === 'fixed' || row.status === 'held') && Boolean(kind.isStale?.(need, value, ctx));
+      if (row.status === 'held') {
+        if (!stale) return { status: 'held' };
+        // enqueue keeps held jobs held (they wait for catalogue writes): this one is wanted again now
+        app.prepare("UPDATE heal_jobs SET status = 'queued', tries = 0, next_try_at = datetime('now') WHERE key = ? AND status = 'held'").run(key);
+      }
       // An undone fix is not redone by itself; a user report is someone asking again on purpose
       if (row.status === 'reverted' && trigger !== 'report') return { status: 'none' };
       if (row.status === 'dry') return { status: 'none' };
       const days = kind.cooldownFor?.(need) ?? kind.cooldownDays;
       const cooldown = row.status === 'fixed' ? days.fixed : days.none;
-      const stale = row.status === 'fixed' && Boolean(kind.isStale?.(need, value));
       // A user report always gets a fresh look, and so does a fix the page says is wrong again
       if (trigger !== 'report' && !stale && ageDays(row.checked_at) < cooldown) return row.status === 'fixed' ? { status: 'fixed', ...(value !== undefined ? { value } : {}) } : { status: 'none' };
     }

@@ -54,3 +54,12 @@ export function nodeArtNeed(node: { type: string; name: string; tracks?: Array<{
 /** A track's picture is its album's. */
 export const trackArtNeed = (t: { a?: string; al?: string } | null | undefined): ArtNeed | null =>
   t?.a?.trim() && t.al?.trim() ? { kind: 'album', artist: t.a, album: t.al } : null;
+
+/** What a feed item's picture is of (an activity subject, a friend's recent play): type, name, artist, album. */
+export function subjectArtNeed(s: { type?: string; name?: string; artist?: string; album?: string } | null | undefined): ArtNeed | null {
+  if (!s?.name?.trim()) return null;
+  if (s.type === 'artist') return { kind: 'artist', artist: s.name };
+  if (s.type === 'album') return s.artist?.trim() ? { kind: 'album', artist: s.artist, album: s.name } : null;
+  if (s.type === 'track') return s.artist?.trim() && s.album?.trim() ? { kind: 'album', artist: s.artist, album: s.album } : null;
+  return null;
+}
