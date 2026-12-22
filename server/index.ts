@@ -112,6 +112,7 @@ import { resolveAlbumCover } from './catalogCovers';
 import { fillTreeArt, requestArt } from './artHeal';
 import { createReport, healConfig, healStats, listReports, ReportError, requestHeal, startHealing } from './heal';
 import { healOnView } from './heal/onView';
+import { attachDiscoverTracklists } from './discoverTracklists';
 import { appleDeveloperToken, playbackPublicView } from './playbackProviders';
 import { handlePlaybackRoute } from './playbackRoutes';
 import { usage as healUsage } from './heal/limits';
@@ -774,7 +775,7 @@ const server = Bun.serve({
           totalProcessed: targets.length,
           updatedCount,
           results,
-          tree: getFullTree(userId),
+          tree: fillTreeArt(getFullTree(userId)),
         });
       }
 
@@ -1024,7 +1025,7 @@ const server = Bun.serve({
           cover_url: artistOv?.picture || thumb || cover_url || '',
         }, userId);
 
-        const updatedTree = applyTreeOverrides(getFullTree(userId));
+        const updatedTree = fillTreeArt(applyTreeOverrides(getFullTree(userId)));
         return json({ success: true, destNodeId: newArtistNode.id, tree: updatedTree });
       }
 
@@ -1232,7 +1233,7 @@ const server = Bun.serve({
           })();
         }
 
-        const updatedTree = applyTreeOverrides(getFullTree(userId));
+        const updatedTree = fillTreeArt(applyTreeOverrides(getFullTree(userId)));
         return json({
           success: true,
           importedAlbums: totalAlbumsImported,
@@ -1330,7 +1331,7 @@ const server = Bun.serve({
           success: true,
           track: newTrack,
           destNodeId,
-          tree: applyTreeOverrides(getFullTree(userId)),
+          tree: fillTreeArt(applyTreeOverrides(getFullTree(userId))),
         });
       }
 
@@ -1405,7 +1406,9 @@ const server = Bun.serve({
         if (providerMode === 'local') {
           if (!localDetails) return errorJson(`Artist "${rawId}" not found in local catalog`, 404);
           healOnView('artist', localDetails);
-          return json(applyDiscoverArtistOverride(localDetails));
+          const out = applyDiscoverArtistOverride(localDetails);
+          // ?tracks=1: every release's tracklist in the same response (server/discoverTracklists.ts)
+          return json(url.searchParams.get('tracks') === '1' ? attachDiscoverTracklists(out) : out);
         }
 
         try {
@@ -1682,7 +1685,7 @@ const server = Bun.serve({
                 ? 'Recently played is up to date (no new plays)'
                 : undefined,
             nodeId: rpNodeId,
-            tree: getFullTree(userId),
+            tree: fillTreeArt(getFullTree(userId)),
           });
         } catch (err: any) {
           console.warn('[Sync Recently Played error]', err?.message);
@@ -1903,7 +1906,22 @@ const server = Bun.serve({
             sort_order: idx + 1,
           }));
         } else if (source === 'deezer') {
-          const rel = applyReleaseDetailOverride(await getDeezerReleaseDetails(releaseId));
+          // Yama's catalogue first (what the Discover page showed, at once); Deezer only for a release it lacks
+          const local: any = getCatalogAlbumDetails(String(releaseId));
+          const fromCatalog = local?.tracks?.length
+            ? {
+                ...local,
+                tracks: local.tracks.map((t: any) => ({
+                  ...t,
+                  format: t.format || local.format,
+                  catalog_no: t.catalog_no || local.catalog_no,
+                  barcode: t.barcode || local.barcode,
+                  bpm: t.bpm || 0,
+                  key: t.key || '',
+                })),
+              }
+            : null;
+          const rel = applyReleaseDetailOverride(fromCatalog || (await getDeezerReleaseDetails(releaseId)));
           releaseTitle = rel.title;
           if (rel.cover_url) releaseCover = rel.cover_url;
           tracksToInsert = rel.tracks.map((t, idx) => ({
@@ -1967,7 +1985,7 @@ const server = Bun.serve({
           }, userId);
         }
 
-        const updatedTree = applyTreeOverrides(getFullTree(userId));
+        const updatedTree = fillTreeArt(applyTreeOverrides(getFullTree(userId)));
         return json({ success: true, destNodeId, tree: updatedTree });
       }
 
@@ -2128,7 +2146,7 @@ const server = Bun.serve({
           }, userId);
         }
 
-        const updatedTree = applyTreeOverrides(getFullTree(userId));
+        const updatedTree = fillTreeArt(applyTreeOverrides(getFullTree(userId)));
         return json({ success: true, destNodeId, tree: updatedTree });
       }
 
@@ -2207,7 +2225,7 @@ const server = Bun.serve({
           }, userId);
         }
 
-        const updatedTree = applyTreeOverrides(getFullTree(userId));
+        const updatedTree = fillTreeArt(applyTreeOverrides(getFullTree(userId)));
         return json({ success: true, destNodeId, tree: updatedTree });
       }
 
@@ -2224,7 +2242,7 @@ const server = Bun.serve({
           return errorJson('Invalid backup format');
         }
         importLibrary(body, userId);
-        return json({ success: true, tree: getFullTree(userId) });
+        return json({ success: true, tree: fillTreeArt(getFullTree(userId)) });
       }
 
       // 14d. Clean Metadata API: POST /api/library/clean-metadata
@@ -2240,7 +2258,7 @@ const server = Bun.serve({
             db.prepare('UPDATE tracks SET cover_url = "" WHERE cover_url LIKE "%dzcdn.net%" AND user_id = ?').run(userId);
             db.prepare('UPDATE tracks SET mbid = "" WHERE mbid LIKE "deezer-%" AND user_id = ?').run(userId);
           }
-          return json({ success: true, tree: getFullTree(userId) });
+          return json({ success: true, tree: fillTreeArt(getFullTree(userId)) });
         } catch (err: any) {
           return errorJson(err?.message || 'Failed to clean metadata', 500);
         }

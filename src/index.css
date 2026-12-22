@@ -2996,6 +2996,14 @@ tr.h .m {
   font-weight: 600;
 }
 
+/* Phones: the fixed top-right actions take the whole first row, so the breadcrumbs get their own full-width
+   row under them instead of being covered (the spacer that keeps room for the actions becomes that first row). */
+@media (max-width: 760px) {
+  .hero-top-nav-bar { flex-wrap: wrap; row-gap: 6px; }
+  .hero-top-nav-bar .hero-top-actions-spacer { order: -1; flex: 0 0 100%; min-width: 0; max-width: none; }
+  .hero-top-nav-bar .hero-nav-left { flex: 1 1 100%; }
+}
+
 .hero-top-actions-right {
   display: flex;
   align-items: center;
@@ -12176,6 +12184,46 @@ tr.t:hover .rate-note-cell-btn {
 .media-bar-slot .workspace-bar { background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
 .media-bar-slot .workspace-bar .floating-workspaces-dock-wrapper { padding-left: 24px; padding-right: 24px; }
 
+/* Settings › Interface › Sidebar drawers: Off / Left / Right */
+.page-seg { display: inline-flex; flex-shrink: 0; padding: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.05); }
+.page-seg button {
+  min-height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #8b8b94;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.page-seg button:hover { color: #e4e4e7; }
+.page-seg button.is-on { background: rgba(255, 255, 255, 0.1); color: #fafafa; }
+.page-seg button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+
+/* Sidebar drawers: the Index docked full height at the window's edge, styled like the Add Music sidebar.
+   The page makes room with .index-sidebar-spacer; the window stays one element, so it keeps its page. */
+.index-sidebar-spacer { flex-shrink: 0; height: 100vh; }
+.detached-library-window.index-window.is-sidebar {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #0e0e12;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+  transition: none;
+}
+.index-window.is-sidebar.dock-left { border-right: 1px solid rgba(255, 255, 255, 0.12); }
+.index-window.is-sidebar.dock-right { border-left: 1px solid rgba(255, 255, 255, 0.12); }
+.index-window.is-sidebar.is-open.dock-left { animation: dockedSidebarSlideInLeft 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.index-window.is-sidebar.is-open.dock-right { animation: dockedSidebarSlideInRight 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.index-window.is-sidebar.is-interacting { animation: none; }
+.index-window.is-sidebar.is-collapsed { transition: none; transform: none; }
+.index-window.is-sidebar .drawer-library-expanded-panel { flex: 1; max-height: none; }
+.index-window.is-sidebar .drawer-tree-list { flex: 1 1 auto; }
+
 /* Index window is free-floating: drag it by its header */
 .index-window .ix-window-header,
 .index-window .lib-drawer-panel.is-in-index .drawer-menu-header-row { cursor: grab; }
@@ -12186,6 +12234,9 @@ tr.t:hover .rate-note-cell-btn {
 /* Index window: its header drags with touch and pen too, so the page must not scroll under the finger */
 .index-window .drawer-menu-header-row { touch-action: none; cursor: grab; }
 .index-window .drawer-menu-header-row:active { cursor: grabbing; }
+.index-window.is-sidebar .ix-window-header,
+.index-window.is-sidebar .drawer-menu-header-row,
+.index-window.is-sidebar .drawer-menu-header-row:active { cursor: default; touch-action: auto; }
 
 /* ==== Did You Know (DidYouKnowToast.tsx / DidYouKnowDrawer.tsx): a small card that slides in, counts down
    on a ring around its icon and slides away; the expanded view in the Index's quiet style. Each kind of
@@ -12354,6 +12405,12 @@ tr.t:hover .rate-note-cell-btn {
 /* ==== Profile header tabs (Social.tsx / ProfileActivity.tsx): when the workspace tabs float, the bar slot gives
    its room back and a profile's tabs spring to the left (useSpringSlide); other pages' switchers stay right. ==== */
 .page-head-foot.is-ws-floating .workspace-bar-slot { flex: 0 0 0; min-width: 0; overflow: hidden; margin-right: -12px; }
+/* Phones: while the floating dock is dragged, the empty slot takes its own full-width row so the drop zone has
+   room (it was 0 wide, its label ran down the left edge and the dock couldn't be docked back) */
+@media (max-width: 760px) {
+  .page-head-foot .workspace-bar-slot.is-drop-zone,
+  .page-head-foot.is-ws-floating .workspace-bar-slot.is-drop-zone { flex: 0 0 100%; min-height: 42px; overflow: visible; margin-right: 0; }
+}
 .page-head-foot.is-ws-floating .page-head-foot-tabs.is-profile-tabs { margin-left: 0; flex: 1 1 auto; padding-left: 24px; }
 /* …but anything else in the row (your profile's Rate Mode filters) stays on the right */
 .page-head-foot.is-ws-floating .is-profile-tabs .pa-tabs-slide + .page-head-rate-tabs { margin-left: auto; }

@@ -53,6 +53,9 @@ import {
   unlinkAccountDeezer,
   isBrowserDeezerArlExpired,
   fetchDiscoverArtistDetails,
+  discoverReleasesWithoutTracks,
+  forgetDiscoverCache,
+  isLibraryOnServer,
   fetchCatalogAlbumDetails,
   fetchDiscoverAlbumDetails,
   discoverAlbumToNode,
@@ -123,6 +126,10 @@ import {
   fitSearchWidth,
   fitsBothSidebars,
   maxDockedLibraryWidth,
+  readDrawerSidebar,
+  DRAWER_SIDEBAR_KEY,
+  INDEX_SIDEBAR_WIDTH_KEY,
+  type DrawerSidebarSide,
   placeActions,
   placeDock,
   placeLibrary,
@@ -145,6 +152,7 @@ import { hayMatches, parseSearchQuery, searchHay } from './services/searchText';
 import { openReportProblem } from './services/reportProblem';
 import { healKey, healedValue, onHealed, reportGap, trackDetailsNeed, useHealVersion, withHealedDetails, type HealNeed } from './services/smartHeal';
 import { useSpringSlide } from './hooks/useSpringSlide';
+import { useEdgeSwipeBack } from './hooks/useEdgeSwipeBack';
 import { FloatingMediaDrawer } from './components/FloatingMediaDrawer';
 import {
   OverlayHost,
@@ -637,6 +645,28 @@ export const App: React.FC = () => {
     }
   }, [menuWidth, savedLibDockSide]);
 
+  /** The Index drawer: open, or folded into its dock button (see openIndex). */
+  const [indexMode, setIndexMode] = useState<'collapsed' | 'open'>('collapsed');
+  const indexModeRef = useRef(indexMode);
+  indexModeRef.current = indexMode;
+  // Settings › Interface › Sidebar drawers: the Index (and a detached library) docked full height on one side
+  const [drawerSidebar, setDrawerSidebarState] = useState<DrawerSidebarSide>(readDrawerSidebar);
+  const setDrawerSidebar = (side: DrawerSidebarSide) => {
+    setDrawerSidebarState(side);
+    try {
+      localStorage.setItem(DRAWER_SIDEBAR_KEY, side);
+    } catch {}
+  };
+  const [indexSidebarWidth, setIndexSidebarWidth] = useState<number>(() => {
+    try {
+      const w = parseInt(localStorage.getItem(INDEX_SIDEBAR_WIDTH_KEY) ?? '', 10);
+      return Number.isFinite(w) && w >= 220 ? w : LIBRARY_WIDTH;
+    } catch {
+      return LIBRARY_WIDTH;
+    }
+  });
+  const isResizingIndexRef = useRef(false);
+
   // Visual edge snap indicator when dragging library drawer
   const [snapGhostSide, setSnapGhostSide] = useState<'left' | 'right' | null>(null);
 
@@ -740,25 +770,37 @@ export const App: React.FC = () => {
   const [actionsSizeRef, actionsSize] = useElementSize({ w: 240, h: 34 });
 
   // Phones have no room for a sidebar. The search sidebar owns the right edge while it is open.
+  // With Sidebar drawers on, the setting's side wins over where the library was last dragged.
+  const sidebarSetting: DrawerSidebarSide = windowSize.w < NARROW_WIDTH ? 'off' : drawerSidebar;
+  const wantedLibDockSide = sidebarSetting !== 'off' ? sidebarSetting : savedLibDockSide;
   const libDockSide =
     windowSize.w < NARROW_WIDTH
       ? 'floating'
-      : savedLibDockSide === 'right' && importModalOpen
+      : wantedLibDockSide === 'right' && importModalOpen
         ? 'left'
-        : savedLibDockSide;
+        : wantedLibDockSide;
   const libWidth =
     libDockSide === 'floating'
       ? Math.min(LIBRARY_WIDTH, windowSize.w - 20)
       : Math.min(menuWidth, maxDockedLibraryWidth(windowSize.w));
+  // The Index as a sidebar: on the setting's side (the left while Add Music owns the right). When it and
+  // Add Music don't both fit next to the page, it floats again while searching.
+  const indexSideWidth = Math.min(indexSidebarWidth, maxDockedLibraryWidth(windowSize.w));
+  const isIndexSidebar =
+    sidebarSetting !== 'off' && !(importModalOpen && !fitsBothSidebars(windowSize.w, indexSideWidth));
+  const indexSide: 'left' | 'right' = sidebarSetting === 'right' && !importModalOpen ? 'right' : 'left';
+  const isIndexSidebarOpen = isIndexSidebar && indexMode === 'open';
+  const indexInset = isIndexSidebarOpen ? indexSideWidth : 0;
   // A docked library steps aside while searching if both sidebars would squeeze the page away
   const isLibSidebarOpen =
     treeDropdownOpen &&
     libDockSide !== 'floating' &&
-    !(importModalOpen && !fitsBothSidebars(windowSize.w, libWidth));
+    !(importModalOpen && !fitsBothSidebars(windowSize.w, libWidth + indexInset));
   const sidebarInsets = {
-    left: isLibSidebarOpen && libDockSide === 'left' ? libWidth : 0,
+    left: (isLibSidebarOpen && libDockSide === 'left' ? libWidth : 0) + (indexSide === 'left' ? indexInset : 0),
     right:
       (isLibSidebarOpen && libDockSide === 'right' ? libWidth : 0) +
+      (indexSide === 'right' ? indexInset : 0) +
       (importModalOpen && windowSize.w >= NARROW_WIDTH ? searchSidebarWidth : 0),
   };
   const drawerArea: Area = {
@@ -767,7 +809,7 @@ export const App: React.FC = () => {
     right: windowSize.w - sidebarInsets.right,
     bottom: windowSize.h,
   };
-  const searchMaxWidth = fitSearchWidth(800, windowSize.w, isLibSidebarOpen ? libWidth : 0);
+  const searchMaxWidth = fitSearchWidth(800, windowSize.w, (isLibSidebarOpen ? libWidth : 0) + indexInset);
 
   const setWorkspacesDock = useCallback(
     (el: HTMLDivElement | null) => {
@@ -1015,14 +1057,17 @@ export const App: React.FC = () => {
    * The Index is a free-floating, always-pinned drawer: its dock button, Escape or its close button
    * open and close it. Navigating and clicking elsewhere leave it open.
    */
-  const [indexMode, setIndexMode] = useState<'collapsed' | 'open'>('collapsed');
-  const indexModeRef = useRef(indexMode);
-  indexModeRef.current = indexMode;
+  // (indexMode itself is declared with the drawer layout, which needs it)
   const indexWindowRef = useRef<HTMLDivElement>(null);
   const collapseIndex = () => setIndexMode('collapsed');
   const openIndex = () => {
-    // First open: fix it where it starts, so it never follows the dock
-    setIndexPos(prev => prev ?? indexDefaultPosRef.current);
+    // First open: fix it where it starts, so it never follows the dock. Below a workspace bar, measure the
+    // bar now: the last layout pass can predate the page settling (8px low on a fresh load).
+    const barRect = isWsBar && wsBarSlot ? wsBarSlot.getBoundingClientRect() : null;
+    const startAt = barRect
+      ? { x: barRect.left + GAP, y: Math.max(0, Math.min(barRect.bottom, window.innerHeight / 2)) + GAP }
+      : indexDefaultPosRef.current;
+    setIndexPos(prev => prev ?? startAt);
     setIndexMode('open');
     setIndexShaded(false);
   };
@@ -1360,7 +1405,6 @@ export const App: React.FC = () => {
         disableMusicPreviews: localStorage.getItem('fmsort_disable_previews') === 'true',
         disableDiscovery: localStorage.getItem('fmsort_disable_discovery') === 'true',
         disableContextMenu: localStorage.getItem('fmsort_disable_context_menu') === 'true',
-        hideAlwaysOnUI: localStorage.getItem('fmsort_hide_always_on_ui') === 'true',
         enableDidYouKnow: localStorage.getItem('fmsort_enable_did_you_know') !== 'false',
         syncDeezerRecentlyPlayed: localStorage.getItem('fmsort_sync_deezer_recently_played') === 'true',
         rateModeEnabled: localStorage.getItem('fmsort_rate_mode_enabled') !== 'false',
@@ -1375,7 +1419,6 @@ export const App: React.FC = () => {
         disableMusicPreviews: false,
         disableDiscovery: false,
         disableContextMenu: false,
-        hideAlwaysOnUI: false,
         enableDidYouKnow: true,
         syncDeezerRecentlyPlayed: false,
         rateModeEnabled: true,
@@ -1400,7 +1443,6 @@ export const App: React.FC = () => {
           disableMusicPreviews: 'fmsort_disable_previews',
           disableDiscovery: 'fmsort_disable_discovery',
           disableContextMenu: 'fmsort_disable_context_menu',
-          hideAlwaysOnUI: 'fmsort_hide_always_on_ui',
           enableDidYouKnow: 'fmsort_enable_did_you_know',
           syncDeezerRecentlyPlayed: 'fmsort_sync_deezer_recently_played',
           rateModeEnabled: 'fmsort_rate_mode_enabled',
@@ -1527,7 +1569,7 @@ export const App: React.FC = () => {
   const triggerDidYouKnowRef = useRef(triggerDidYouKnow);
   triggerDidYouKnowRef.current = triggerDidYouKnow;
   const dykAllowedRef = useRef(false);
-  dykAllowedRef.current = appSettings.enableDidYouKnow && !appSettings.hideAlwaysOnUI;
+  dykAllowedRef.current = appSettings.enableDidYouKnow;
   const dykDrawerOpenRef = useRef(dykDrawerOpen);
   dykDrawerOpenRef.current = dykDrawerOpen;
   const scheduleDyk = useCallback((delayMs: number) => {
@@ -1545,17 +1587,16 @@ export const App: React.FC = () => {
   useEffect(() => () => window.clearTimeout(dykTimerRef.current), []);
 
   useEffect(() => {
-    if (!appSettings.enableDidYouKnow || appSettings.hideAlwaysOnUI) {
+    if (!appSettings.enableDidYouKnow) {
       setDykToastOpen(false);
       window.clearTimeout(dykTimerRef.current);
     }
-  }, [appSettings.enableDidYouKnow, appSettings.hideAlwaysOnUI]);
+  }, [appSettings.enableDidYouKnow]);
 
   useEffect(() => {
     if (
       dykAutoTriggeredRef.current ||
       !appSettings.enableDidYouKnow ||
-      appSettings.hideAlwaysOnUI ||
       loading ||
       tree.length === 0
     ) {
@@ -1564,7 +1605,7 @@ export const App: React.FC = () => {
     dykAutoTriggeredRef.current = true;
     scheduleDyk(DYK_FIRST_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appSettings.enableDidYouKnow, appSettings.hideAlwaysOnUI, loading, tree.length]);
+  }, [appSettings.enableDidYouKnow, loading, tree.length]);
 
   // PWA Install State & Event Handlers
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -1692,6 +1733,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (libDockSide !== 'floating') setLibShaded(false);
   }, [libDockSide]);
+  useEffect(() => {
+    if (isIndexSidebar) setIndexShaded(false);
+  }, [isIndexSidebar]);
   const profileCoverMosaic = useMemo(() => {
     const seen = new Set<string>();
     const covers: string[] = [];
@@ -2279,6 +2323,8 @@ export const App: React.FC = () => {
       if (c.tracks?.length) continue;
       const hit = discoverTracklists.current.get(c.id);
       if (hit) patch(c.id, uniqueIds(hit.tracks), hit.cover);
+      // The artist response already said the catalogue has none: no request needed to know it
+      else if (discoverReleasesWithoutTracks.has(c.id)) markMissing(c.id);
       else if (!discoverMissing.has(c.id)) missing.push(c);
     }
     const total = albums.length;
@@ -2326,6 +2372,8 @@ export const App: React.FC = () => {
     const off = onHealed([...byKey.keys()], key => {
       const id = byKey.get(key);
       if (!id) return;
+      // Kept Discover answers predate the heal: the next visit reads the catalogue again
+      forgetDiscoverCache();
       void fetchCatalogAlbumDetails(id.replace('discover:album:', ''))
         .then(details => {
           const loaded = details ? discoverAlbumToNode(details) : null;
@@ -3556,17 +3604,23 @@ export const App: React.FC = () => {
     if (!cleanName) return;
     showToast(`Looking up "${cleanName}" in Discover...`);
     try {
-      const results = await searchDiscover(cleanName);
-      const matchedArtist =
-        results.artists.find(a => a.name.toLowerCase() === cleanName.toLowerCase()) ||
-        results.artists[0];
+      // The exact name opens in one round trip (the server finds artists by name too); otherwise the
+      // closest search result, as before
+      const direct = await fetchDiscoverArtistDetails(cleanName).catch(() => null);
+      let details = direct && direct.name.toLowerCase() === cleanName.toLowerCase() ? direct : null;
+      if (!details) {
+        const results = await searchDiscover(cleanName);
+        const matchedArtist =
+          results.artists.find(a => a.name.toLowerCase() === cleanName.toLowerCase()) ||
+          results.artists[0];
 
-      if (!matchedArtist) {
-        await alertDialog({ title: 'Not found in Discover', message: `No Discover page was found for "${cleanName}".` });
-        return;
+        if (!matchedArtist) {
+          await alertDialog({ title: 'Not found in Discover', message: `No Discover page was found for "${cleanName}".` });
+          return;
+        }
+
+        details = await fetchDiscoverArtistDetails(matchedArtist.id);
       }
-
-      const details = await fetchDiscoverArtistDetails(matchedArtist.id);
       if (!details) {
         await alertDialog({ title: 'Discover page unavailable', message: `The Discover page for "${cleanName}" could not be loaded. Try again.` });
         return;
@@ -3963,6 +4017,8 @@ export const App: React.FC = () => {
   const handleIndexHeaderDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input')) return;
+    // A sidebar neither rolls up nor moves
+    if (isIndexSidebar) return;
     e.preventDefault();
     window.getSelection()?.removeAllRanges();
     if (!indexShaded) {
@@ -4056,9 +4112,9 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', handleMouseUp);
   };
 
-  // Undock a docked sidebar by dragging its header away from the edge
+  // Undock a docked sidebar by dragging its header away from the edge (not while Sidebar drawers keeps it docked)
   const handleDockedHeaderDragStart = (e: React.MouseEvent) => {
-    if (e.button !== 0 || appSettings.lockFloatingElements) return;
+    if (e.button !== 0 || appSettings.lockFloatingElements || sidebarSetting !== 'off') return;
     const target = e.target as HTMLElement;
     if (target.closest('input') || target.closest('button')) return;
 
@@ -4170,6 +4226,39 @@ export const App: React.FC = () => {
       }, 60);
     };
 
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
+  // Resize the Index sidebar (Sidebar drawers) by its inner edge, as the docked library resizes
+  const handleIndexSidebarResizeStart = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const side = indexSide;
+    const startX = e.clientX;
+    const startW = indexSideWidth;
+    let latestW = startW;
+    isResizingIndexRef.current = true;
+    setIsInteracting(true);
+    const handleMouseMove = (moveEv: MouseEvent) => {
+      moveEv.preventDefault();
+      const deltaX = side === 'left' ? moveEv.clientX - startX : startX - moveEv.clientX;
+      const maxW = maxDockedLibraryWidth(window.innerWidth - (importModalOpen ? searchSidebarWidth : 0));
+      latestW = Math.round(Math.max(220, Math.min(maxW, startW + deltaX)));
+      setIndexSidebarWidth(latestW);
+    };
+    const handleMouseUp = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      try {
+        localStorage.setItem(INDEX_SIDEBAR_WIDTH_KEY, String(latestW));
+      } catch {}
+      setTimeout(() => {
+        isResizingIndexRef.current = false;
+        setIsInteracting(false);
+      }, 60);
+    };
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
   };
@@ -4551,6 +4640,20 @@ export const App: React.FC = () => {
       window.removeEventListener(SIGN_IN_EVENT, onSignIn);
     };
   }, []);
+
+  // Swipe from the left edge to go back (iOS home-screen app and the native shell, where the browser has no
+  // swipe of its own): an Index page back one level, the main page back through the tab's history
+  useEdgeSwipeBack(start => {
+    const ix = start.closest('.ix-drawer-panel');
+    if (ix) {
+      const page = ix.querySelector<HTMLElement>('.ix-drawer-page');
+      return indexPage !== 'home' && page ? { moving: page, onBack: goIndexBack } : null;
+    }
+    const main = mainScrollRef.current;
+    if (!main || !main.contains(start)) return null;
+    const depth = window.history.state?.depth;
+    return typeof depth === 'number' && depth > 0 ? { moving: main, onBack: () => window.history.back(), slideIn: true } : null;
+  });
 
   // Browser Back/Forward navigation
   useEffect(() => {
@@ -5159,9 +5262,8 @@ export const App: React.FC = () => {
           name: nodeToSave.name,
           cover_url: nodeToSave.cover_url || '',
         });
-        for (let i = 0; i < (nodeToSave.tracks || []).length; i++) {
-          const t = nodeToSave.tracks[i];
-          await createTrack(newAlbum.id, {
+        const addTrack = (t: Track, i: number) =>
+          createTrack(newAlbum.id, {
             t: t.t,
             a: t.a,
             al: t.al,
@@ -5175,7 +5277,10 @@ export const App: React.FC = () => {
             sort_order: i,
             cover_url: t.cover_url,
           });
-        }
+        const toAdd = nodeToSave.tracks || [];
+        // On the server the tracks go in together (each has its place); the browser's store adds one at a time
+        if (await isLibraryOnServer()) await Promise.all(toAdd.map(addTrack));
+        else for (let i = 0; i < toAdd.length; i++) await addTrack(toAdd[i]!, i);
         await loadTree(newAlbum.id);
         setActiveNodeId(newAlbum.id);
         showToast(`Saved "${nodeToSave.name}" to your library!`);
@@ -6160,7 +6265,7 @@ export const App: React.FC = () => {
       const searchAlbumRaw = e.dataTransfer.getData('text/fmsort-search-album');
       if (searchAlbumRaw) {
         const data = JSON.parse(searchAlbumRaw);
-        const { destNodeId } = await importUniversalRelease(data, targetNode.id);
+        const { destNodeId } = await importUniversalRelease(data.source, data.id, targetNode.id, true, data.thumb || undefined);
         showToast(`Imported album "${data.title}" into "${targetNode.name}"`);
         clearDragState();
         await loadTree(destNodeId || targetNode.id);
@@ -8651,7 +8756,7 @@ export const App: React.FC = () => {
 
   /** Drag the Index window by its header: a free-floating drawer, with mouse, touch or pen. */
   const handleIndexDragStart = (e: React.PointerEvent) => {
-    if ((e.pointerType === 'mouse' && e.button !== 0) || appSettings.lockFloatingElements) return;
+    if ((e.pointerType === 'mouse' && e.button !== 0) || appSettings.lockFloatingElements || isIndexSidebar) return;
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input')) return;
     const el = indexWindowRef.current;
@@ -8723,7 +8828,7 @@ export const App: React.FC = () => {
           className="drawer-menu-header-row ix-window-header"
           onPointerDown={handleIndexDragStart}
           onDoubleClick={handleIndexHeaderDoubleClick}
-          title={`Drag to move · Double-click to ${indexShaded ? 'expand' : 'collapse'}`}
+          title={isIndexSidebar ? undefined : `Drag to move · Double-click to ${indexShaded ? 'expand' : 'collapse'}`}
         >
           {indexPage !== 'home' && (
             <button
@@ -8789,6 +8894,8 @@ export const App: React.FC = () => {
             onLinkArl: handleLinkArl,
             onUnlinkDeezer: handleUnlinkDeezer,
             onTriggerSyncRecentlyPlayed: handleSyncDeezerRecentlyPlayed,
+            drawerSidebar,
+            onSetDrawerSidebar: setDrawerSidebar,
           }}
           onOpenNode={nodeId => {
             const node = findNodeById(tree, nodeId);
@@ -8812,9 +8919,13 @@ export const App: React.FC = () => {
         onDoubleClick={host === 'index' ? handleIndexHeaderDoubleClick : handleLibHeaderDoubleClick}
         title={
           host === 'index'
-            ? `Drag to move · Double-click to ${indexShaded ? 'expand' : 'collapse'}`
+            ? isIndexSidebar
+              ? undefined
+              : `Drag to move · Double-click to ${indexShaded ? 'expand' : 'collapse'}`
             : isDockedSidebar
-              ? 'Drag header to undock into floating window'
+              ? sidebarSetting !== 'off'
+                ? undefined
+                : 'Drag header to undock into floating window'
               : `Drag header to move · Drag to left/right edge to dock as real sidebar · Double-click to ${libShaded ? 'expand' : 'collapse'}`
         }
       >
@@ -9135,6 +9246,11 @@ export const App: React.FC = () => {
         </div>
       )}
       <div className={`app-shell ${ambientStyle ? 'has-app-ambient' : ''} ${drawerArea.right - drawerArea.left < 700 ? 'is-narrow-page' : ''}`}>
+        {/* Sidebar drawers: room for the Index sidebar (the Index window itself is fixed over it, so it keeps its page) */}
+        {indexInset > 0 && indexSide === 'left' && (
+          <div className="index-sidebar-spacer" aria-hidden="true" style={{ width: `${indexInset}px` }} />
+        )}
+
         {/* Real Docked Library Sidebar (Left Dock) */}
         {isLibSidebarOpen && libDockSide === 'left' && (
           <aside
@@ -9315,7 +9431,7 @@ export const App: React.FC = () => {
                 </div>
 
                 {/* 2. Media Control Drawer Slot (Resting below buttons, expands downwards smoothly) */}
-                {!appSettings.disableMusicPreviews && !appSettings.hideAlwaysOnUI && (
+                {!appSettings.disableMusicPreviews && (
                   <FloatingMediaDrawer
                     deezerSession={deezerSession}
                     onJumpToAlbum={handleJumpToAlbum}
@@ -10451,6 +10567,10 @@ export const App: React.FC = () => {
           </aside>
         )}
 
+        {indexInset > 0 && indexSide === 'right' && (
+          <div className="index-sidebar-spacer" aria-hidden="true" style={{ width: `${indexInset}px` }} />
+        )}
+
         {/* Music Search Slide-in Sidebar (Right Side) */}
         {importModalOpen && (
           <ErrorBoundary
@@ -10956,15 +11076,26 @@ export const App: React.FC = () => {
         ref={indexWindowRef}
         aria-hidden={indexMode === 'collapsed'}
         inert={indexMode === 'collapsed' ? true : undefined}
-        className={`detached-library-window index-window is-${indexMode} ${indexShaded ? 'is-shaded' : ''}`}
+        className={`detached-library-window index-window is-${indexMode} ${indexShaded && !isIndexSidebar ? 'is-shaded' : ''} ${isIndexSidebar ? `is-sidebar dock-${indexSide} ${isInteracting ? 'is-interacting' : ''}` : ''}`}
         role="region"
         aria-label="Index"
         style={{
           position: 'fixed',
-          width: `${INDEX_WIDTH}px`,
-          maxHeight: `${Math.max(120, windowSize.h - indexAt.y - EDGE)}px`,
-          left: `${indexAt.x}px`,
-          top: `${indexAt.y}px`,
+          // Sidebar drawers: full height at its edge, over the spacer that pushes the page
+          ...(isIndexSidebar
+            ? {
+                width: `${indexSideWidth}px`,
+                height: `${windowSize.h}px`,
+                maxHeight: 'none',
+                left: `${indexSide === 'left' ? 0 : windowSize.w - indexSideWidth}px`,
+                top: 0,
+              }
+            : {
+                width: `${INDEX_WIDTH}px`,
+                maxHeight: `${Math.max(120, windowSize.h - indexAt.y - EDGE)}px`,
+                left: `${indexAt.x}px`,
+                top: `${indexAt.y}px`,
+              }),
           bottom: 'auto',
           right: 'auto',
           // Over drawers and overlays while it shows a former modal or Share (a confirm or Share from the track inspector)
@@ -10972,6 +11103,13 @@ export const App: React.FC = () => {
         }}
       >
         {renderIndexDrawerPanel()}
+        {isIndexSidebar && (
+          <div
+            className={`sidebar-dock-resize-handle ${indexSide === 'left' ? 'handle-right' : 'handle-left'} ${isResizingIndexRef.current ? 'is-resizing' : ''}`}
+            onMouseDown={handleIndexSidebarResizeStart}
+            title="Drag horizontally to resize sidebar"
+          />
+        )}
       </div>
 
       {/* Snap Ghost Indicators */}
@@ -11762,7 +11900,6 @@ export const App: React.FC = () => {
       dykToastOpen &&
       !dykDrawerOpen &&
       appSettings.enableDidYouKnow &&
-      !appSettings.hideAlwaysOnUI &&
       // Wait until a library window that fills a phone screen is closed
       !(isLibWindowOpen && windowSize.w < NARROW_WIDTH) &&
       activeDykFact

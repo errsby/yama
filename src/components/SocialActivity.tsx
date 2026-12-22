@@ -12,6 +12,7 @@ import {
   type FriendRatingsQuery,
 } from '../api';
 import { CoverArt } from './CoverArt';
+import { subjectArtNeed } from '../services/artHeal';
 import { ReactionBar } from './social/SocialPieces';
 import { onViewerChange } from '../services/viewerCaches';
 import './SocialActivity.css';
@@ -298,15 +299,7 @@ const FeedLine: React.FC<{ item: ActivityItem; scale: RateScale }> = ({ item, sc
             type={s.type === 'crate' ? 'folder' : s.type === 'artist' ? 'artist' : 'album'}
             seed={s.name}
             rounded={s.type === 'artist' ? 'full' : 3}
-            heal={
-              s.type === 'artist'
-                ? { kind: 'artist', artist: s.name }
-                : s.type === 'album' && s.artist
-                  ? { kind: 'album', artist: s.artist, album: s.name }
-                  : s.type === 'track' && s.artist && s.album
-                    ? { kind: 'album', artist: s.artist, album: s.album }
-                    : null
-            }
+            heal={subjectArtNeed(s)}
           />
         )}
         <span className="af-verb">{verb}</span>
@@ -361,7 +354,7 @@ const DigestBlock: React.FC<{ digest: Digest; scale: RateScale; defaultOpen: boo
           {!shown && covers.length > 0 && (
             <span className="af-covers" aria-hidden="true">
               {covers.map(c => (
-                <CoverArt key={c.id} src={c.subject.cover || null} alt="" size={16} type="album" seed={c.subject.name} rounded={2} />
+                <CoverArt key={c.id} src={c.subject.cover || null} alt="" size={16} type="album" seed={c.subject.name} rounded={2} heal={subjectArtNeed(c.subject)} />
               ))}
             </span>
           )}

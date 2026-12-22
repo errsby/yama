@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   discoverPeople,
+  prefetchDiscoverPage,
   searchDiscover,
   searchPeople,
   type DiscoverArtistSummary,
@@ -249,6 +250,20 @@ export const CommandPaletteModal: React.FC<Props> = ({
     const el = resultsRef.current?.querySelector<HTMLElement>('[data-selected="true"]');
     el?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex, mode, query]);
+
+  // The highlighted Discover result (the first one, or the one under the pointer or keys) starts loading its
+  // page before it is picked, so picking it opens the page at once
+  const highlightedDiscover = useRef<DiscoverItem | undefined>(undefined);
+  useEffect(() => {
+    const item = highlightedDiscover.current;
+    if (!isOpen || mode !== 'discover' || !item) return;
+    const timer = setTimeout(() => {
+      if (item.kind === 'discover-artist') prefetchDiscoverPage('artist', item.id);
+      else if (item.kind === 'discover-album') prefetchDiscoverPage('album', item.id);
+      else prefetchDiscoverPage('album', item.albumId);
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [isOpen, mode, selectedIndex, discoverResults, recentDiscover]);
 
   if (!isOpen) return null;
 
@@ -534,6 +549,8 @@ export const CommandPaletteModal: React.FC<Props> = ({
         } as const)
     ),
   ];
+
+  highlightedDiscover.current = isCommandMode ? undefined : discoverItems[selectedIndex];
 
   const peopleItems: PersonSummary[] = q ? people : suggestedPeople || [];
   const selectPerson = (person: PersonSummary, e?: NewTabEvent) => {

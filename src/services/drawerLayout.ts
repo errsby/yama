@@ -54,6 +54,22 @@ export function fitSearchWidth(preferred: number, windowWidth: number, libraryWi
   return Math.round(clamp(preferred, MIN_SEARCH_WIDTH, Math.min(800, windowWidth - libraryWidth - MIN_PAGE_WIDTH)));
 }
 
+/**
+ * Settings › Interface › Sidebar drawers: the Index (and a detached library) as a permanent sidebar on
+ * that side instead of floating windows. Kept per browser; phones always float.
+ */
+export type DrawerSidebarSide = 'off' | 'left' | 'right';
+export const DRAWER_SIDEBAR_KEY = 'fmsort_drawer_sidebar';
+export const INDEX_SIDEBAR_WIDTH_KEY = 'fmsort_index_sidebar_width';
+export const readDrawerSidebar = (): DrawerSidebarSide => {
+  try {
+    const v = localStorage.getItem(DRAWER_SIDEBAR_KEY);
+    return v === 'left' || v === 'right' ? v : 'off';
+  } catch {
+    return 'off';
+  }
+};
+
 /** Whether a docked library and the search sidebar fit next to the page. */
 export const fitsBothSidebars = (windowWidth: number, libraryWidth: number): boolean =>
   windowWidth - libraryWidth - MIN_SEARCH_WIDTH >= MIN_PAGE_WIDTH;

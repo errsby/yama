@@ -18,6 +18,7 @@ import { formatRatingShort } from '../../ratingUtils';
 import { setReaction, type FriendRating, type PageSocialData, type PageSocialRecent, type SocialPerson } from '../../api';
 import { EMPTY_REACTIONS, REACTIONS, gapOnScale, type ReactionKey, type ReactionSummary } from '../../services/socialEverywhere';
 import { CoverArt } from '../CoverArt';
+import { subjectArtNeed } from '../../services/artHeal';
 import { openMusic, openProfileAt } from './profileNav';
 import { patchPageSocial } from './pageSocial';
 import './social.css';
@@ -376,7 +377,7 @@ export const RecentFromFollowing: React.FC<{ recent: PageSocialRecent[]; scale: 
             onClick={() => openMusic({ type: f.type, name: f.name, artist: f.artist, album: f.album, cover: f.cover })}
           >
             <span className="sx-recent-art">
-              <CoverArt src={f.cover || null} alt="" size={112} type={f.type === 'artist' ? 'artist' : 'album'} seed={f.album || f.name} rounded={f.type === 'artist' ? 'full' : 8} />
+              <CoverArt src={f.cover || null} alt="" size={112} type={f.type === 'artist' ? 'artist' : 'album'} seed={f.album || f.name} rounded={f.type === 'artist' ? 'full' : 8} heal={subjectArtNeed(f)} />
               <span className="sx-recent-who">
                 <CoverArt src={f.person.avatarUrl || null} alt="" size={22} type="artist" seed={f.person.username} rounded="full" />
               </span>

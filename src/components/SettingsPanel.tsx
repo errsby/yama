@@ -6,6 +6,7 @@ import { isLibraryOnServer } from '../api';
 import { PageRow, PageSection, PageSwitch } from './PageShell';
 import { mod, ALT } from '../keyLabels';
 import { PlaybackEntryRow } from './PlaybackSettings';
+import type { DrawerSidebarSide } from '../services/drawerLayout';
 
 /** Settings: the Index drawer's Settings page (Index › Settings). Changes save as they are made. */
 
@@ -15,7 +16,6 @@ export interface AppCustomSettings {
   disableMusicPreviews: boolean;
   disableDiscovery: boolean;
   disableContextMenu: boolean;
-  hideAlwaysOnUI: boolean;
   enableDidYouKnow: boolean;
   syncDeezerRecentlyPlayed: boolean;
   rateModeEnabled: boolean;
@@ -45,7 +45,16 @@ export interface SettingsPanelProps {
   onLinkArl: (arl: string) => Promise<{ ok: boolean; error?: string }>;
   onUnlinkDeezer: () => void;
   onTriggerSyncRecentlyPlayed: () => Promise<SyncResult>;
+  /** Sidebar drawers: the Index and Library docked as a sidebar on one side (kept per browser) */
+  drawerSidebar?: DrawerSidebarSide;
+  onSetDrawerSidebar?: (side: DrawerSidebarSide) => void;
 }
+
+const SIDEBAR_SIDES: [DrawerSidebarSide, string][] = [
+  ['off', 'Off'],
+  ['left', 'Left'],
+  ['right', 'Right'],
+];
 
 const SECTIONS: [SettingsSection, string][] = [
   ['accounts', 'Accounts'],
@@ -57,7 +66,7 @@ const SECTIONS: [SettingsSection, string][] = [
 
 /** Settings are stored as "disable X" / "hide X"; `inverted` shows them as the thing being on. */
 const INTERFACE_SWITCHES: {
-  key: 'lockFloatingElements' | 'disableWorkspaces' | 'disableMusicPreviews' | 'disableDiscovery' | 'disableContextMenu' | 'hideAlwaysOnUI' | 'enableDidYouKnow';
+  key: 'lockFloatingElements' | 'disableWorkspaces' | 'disableMusicPreviews' | 'disableDiscovery' | 'disableContextMenu' | 'enableDidYouKnow';
   title: string;
   inverted?: boolean;
 }[] = [
@@ -67,7 +76,6 @@ const INTERFACE_SWITCHES: {
   { key: 'disableContextMenu', title: 'Right-click menu', inverted: true },
   { key: 'enableDidYouKnow', title: 'Did You Know?' },
   { key: 'lockFloatingElements', title: 'Lock floating elements' },
-  { key: 'hideAlwaysOnUI', title: 'Distraction-free' },
 ];
 
 const SHORTCUTS: { group: string; items: { keys: string[]; label: string }[] }[] = [
@@ -151,6 +159,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onLinkArl,
   onUnlinkDeezer,
   onTriggerSyncRecentlyPlayed,
+  drawerSidebar = 'off',
+  onSetDrawerSidebar,
 }) => {
   const [savedToAccount, setSavedToAccount] = useState(false);
 
@@ -187,13 +197,33 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       {section === 'interface' && (
         <PageSection title="Interface">
           {INTERFACE_SWITCHES.map(({ key, title, inverted }) => (
-            <PageRow key={key} title={title}>
-              <PageSwitch
-                label={title}
-                checked={inverted ? !settings[key] : settings[key]}
-                onChange={next => onUpdateSetting(key, inverted ? !next : next)}
-              />
-            </PageRow>
+            <React.Fragment key={key}>
+              <PageRow title={title}>
+                <PageSwitch
+                  label={title}
+                  checked={inverted ? !settings[key] : settings[key]}
+                  onChange={next => onUpdateSetting(key, inverted ? !next : next)}
+                />
+              </PageRow>
+              {/* Next to Lock floating elements: the drawers as a sidebar instead of floating windows */}
+              {key === 'lockFloatingElements' && onSetDrawerSidebar && (
+                <PageRow title="Sidebar drawers">
+                  <span className="page-seg" role="group" aria-label="Sidebar drawers">
+                    {SIDEBAR_SIDES.map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={drawerSidebar === id ? 'is-on' : ''}
+                        aria-pressed={drawerSidebar === id}
+                        onClick={() => onSetDrawerSidebar(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </PageRow>
+              )}
+            </React.Fragment>
           ))}
         </PageSection>
       )}

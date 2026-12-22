@@ -21,7 +21,7 @@ import {
   type ProfileSectionId,
   type RatedPick,
 } from '../services/profileLayout';
-import { artNeedKey, needArt, nodeArtNeed, useHealedArt, type ArtNeed } from '../services/artHeal';
+import { artNeedKey, nodeArtNeed, useHealedArt, type ArtNeed } from '../services/artHeal';
 import { IdentityEditor, LibraryVisibilityEditor, PickEditor, SaveBar, useUsernameProblem, type PickOption } from './ProfileEditor';
 import { clearProfileDraft, readProfileDraft, registerUnsavedGuard, writeProfileDraft } from '../services/unsavedGuard';
 import { confirmDialog } from './AppDialog';
@@ -237,11 +237,12 @@ const Row: React.FC<{
   sub?: string;
   end?: React.ReactNode;
   type?: 'track' | 'artist' | 'album';
-  onCoverError?: (src: string) => void;
-}> = ({ rank, cover, seed, title, sub, end, type = 'track', onCoverError }) => (
+  /** What the picture is of, so a missing or broken one is healed */
+  heal?: ArtNeed | null;
+}> = ({ rank, cover, seed, title, sub, end, type = 'track', heal }) => (
   <li className="po-row">
     {rank != null && <span className="pf-rank">{rank}</span>}
-    <CoverArt src={cover || null} alt={title} size={30} rounded={type === 'artist' ? 'full' : 4} type={type} seed={seed} onLoadError={onCoverError} />
+    <CoverArt src={cover || null} alt={title} size={30} rounded={type === 'artist' ? 'full' : 4} type={type} seed={seed} heal={heal} />
     <span className="po-row-text">
       <span className="po-row-title">{title}</span>
       {sub && <span className="po-row-sub">{sub}</span>}
@@ -463,9 +464,6 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
     return out;
   }, [topArtists, topRated, splats]);
   const healed = useHealedArt(needs);
-  const reportBroken = (need: ArtNeed | undefined) => (src: string) => {
-    if (need) needArt({ ...need, broken: src });
-  };
   const artistPicture = (a: (typeof topArtists)[number]) => a.own || healed.get(artNeedKey({ kind: 'artist', artist: a.name })) || a.albumCover;
   const ratedCover = (r: RatedItem) => r.cover || (r.need ? healed.get(artNeedKey(r.need)) : '') || '';
 
@@ -681,7 +679,7 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
               const cover = t.cover_url || (need ? healed.get(artNeedKey(need)) : '') || null;
               return (
                 <li key={`${t.id}-${i}`} className="pf-tile" title={`${t.t} · ${t.a}`}>
-                  <CoverArt src={cover} alt={t.t} size={112} rounded={8} type="track" seed={t.al || t.t} onLoadError={reportBroken(need)} />
+                  <CoverArt src={cover} alt={t.t} size={112} rounded={8} type="track" seed={t.al || t.t} heal={need} />
                   <span className="pf-tile-title">{t.t}</span>
                   <span className="pf-tile-sub">{t.played_at ? ago(t.played_at) : t.a}</span>
                 </li>
@@ -718,7 +716,7 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
                     `${a.count} track${a.count === 1 ? '' : 's'}`
                   ) : undefined
                 }
-                onCoverError={reportBroken({ kind: 'artist', artist: a.name })}
+                heal={{ kind: 'artist', artist: a.name }}
               />
             ))}
           </ul>
@@ -756,7 +754,7 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
                 type={r.type}
                 title={r.title}
                 sub={r.sub}
-                onCoverError={reportBroken(r.need || (r.type === 'artist' ? { kind: 'artist', artist: r.title } : undefined))}
+                heal={r.need || (r.type === 'artist' ? { kind: 'artist', artist: r.title } : null)}
                 end={
                   <span className="po-score">
                     {both(r.type, r.title) && (
