@@ -1,33 +1,14 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { App } from './App';
-import { AppDialogHost } from './components/AppDialog';
-// Loading it takes Spotify's /callback/spotify code out of the address before the app first renders
-import { PlaybackSettingsHost } from './components/PlaybackSettings';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import './index.css';
-import './styles/cohesion.css';
+// The entry: decide first whether this is a phone browser. Phones get only the "Get the app" page
+// (components/PhoneGate.ts, plain DOM, no React); everything else loads the app (bootApp.tsx). Nothing from the
+// app runs on phones: no data fetch, no IndexedDB, no service worker. The address is left as it is, so a shared
+// link (ymfm.pw/<username>, a share link) keeps its path for a later "Open in the app" deep link.
+import { shouldGate } from './services/platformGate';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    {/* The splash screen makes this part inert; dialogs stay usable above it */}
-    <div id="app" style={{ display: 'contents' }}>
-      <ErrorBoundary componentName="Yama Application">
-        <App />
-      </ErrorBoundary>
-    </div>
-    <AppDialogHost inIndex />
-    <PlaybackSettingsHost />
-  </React.StrictMode>
-);
-
-// Register PWA Service Worker for app installability
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('ServiceWorker registration error:', err);
-    });
-  });
+const gate = shouldGate();
+if (gate.phone) {
+  void import('./components/PhoneGate').then(m => m.mountPhoneGate(gate.platform));
+} else {
+  void import('./bootApp');
 }
 
 // Staging (staging branch, built with VITE_STAGING=true): a small pill so nobody mistakes it for the live site.

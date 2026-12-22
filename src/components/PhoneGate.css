@@ -1,0 +1,85 @@
+/* The phone gate (PhoneGate.ts). Sits on the splash's .spl ground and cover wall (SplashScreen.css): one full,
+   unscrollable screen, the mark at the top, the message at the bottom, inside the safe areas. */
+html.gate-root, html.gate-root body { margin: 0; height: 100%; overflow: hidden; background: #09090b; overscroll-behavior: none; }
+
+.spl.spl-gate {
+  overflow: hidden;
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
+
+  /* Phones are portrait: a heavier dim from the bottom, where the text sits */
+  .spl-ambient::after {
+    background:
+      linear-gradient(180deg, rgba(9, 9, 11, 0.25) 0%, rgba(9, 9, 11, 0.55) 40%, rgba(9, 9, 11, 0.93) 78%),
+      rgba(9, 9, 11, 0.3);
+  }
+
+  .gate-page {
+    position: relative;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    padding:
+      calc(18px + env(safe-area-inset-top, 0px))
+      calc(22px + env(safe-area-inset-right, 0px))
+      calc(22px + env(safe-area-inset-bottom, 0px))
+      calc(22px + env(safe-area-inset-left, 0px));
+  }
+  .gate-body { display: grid; gap: 14px; max-width: 34rem; }
+  h1 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(36px, min(11vw, 7.2vh), 56px);
+    line-height: 0.98;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    text-shadow: 0 2px 40px rgba(0, 0, 0, 0.35);
+  }
+  .gate-lead { color: #e4e4e7; font-size: 15px; line-height: 1.5; }
+  .gate-get {
+    margin-top: 6px;
+    min-height: 50px;
+    border-radius: 12px;
+    font-size: 15.5px;
+    text-decoration: none;
+    width: 100%;
+    &:disabled {
+      cursor: default;
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #d4d4d8;
+    }
+  }
+  .gate-small { margin-top: -6px; color: var(--muted); font-size: 12.5px; text-align: center; }
+  .gate-note {
+    margin-top: 6px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(15, 15, 19, 0.6);
+    border: 1px solid var(--line);
+    color: #e4e4e7;
+    font-weight: 600;
+  }
+  .gate-desk {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+    b { color: var(--text); font-weight: 600; word-break: break-all; }
+  }
+
+  /* Landscape: the screen is short, so tighter type; the page still never scrolls */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .gate-page { gap: 10px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .gate-body { gap: 8px; }
+    h1 { font-size: clamp(26px, 7vh, 34px); }
+    .gate-lead { font-size: 13.5px; }
+    .gate-get { min-height: 42px; margin-top: 2px; }
+  }
+}
