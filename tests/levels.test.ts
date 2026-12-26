@@ -86,7 +86,10 @@ test('levels rebuild from events, count each thing once, and stay out of other p
     const addUser = (id, created) => db.prepare("INSERT INTO users (id, email, display_name, role, created_at, status, username) VALUES (?, ?, ?, 'user', ?, 'active', ?)").run(id, id + '@t.local', id, created, id);
     // An old account with a library (gets a baseline) and a new one (starts at zero)
     addUser('old', '2025-01-01 00:00:00');
-    addUser('new', '2026-12-20 00:00:00');
+    // (a day old whenever this runs: trust rises with the account's age, so a fixed date stops being new)
+    const joined = new Date(Date.now() - 86400000).toISOString();
+    const joinedLater = new Date(Date.now() - 3600000).toISOString();
+    addUser('new', joined.slice(0, 19).replace('T', ' '));
     db.prepare("INSERT INTO nodes (id, type, name, user_id, rating) VALUES ('alb1', 'Album', 'A', 'old', 80)").run();
     db.prepare("INSERT INTO nodes (id, type, name, user_id) VALUES ('crate1', 'Folder', 'C', 'old')").run();
     const before = computeLevel('old');
@@ -112,8 +115,8 @@ test('levels rebuild from events, count each thing once, and stay out of other p
     assert.equal(ownLevel('old').xp, xp);
     assert.equal(db.query('SELECT COUNT(*) AS n FROM level_baselines').get().n, 2);
     // New accounts: no baseline, events since joining count
-    assert.ok('2026-12-20T00:00:00.000Z' >= LEVELS_START);
-    ev('new', 'crate', 'c-new', '2026-12-21T00:00:00.000Z');
+    assert.ok(joined >= LEVELS_START);
+    ev('new', 'crate', 'c-new', joinedLater);
     const fresh = computeLevel('new');
     assert.equal(fresh.own.bySource.baseline, undefined);
     assert.equal(fresh.own.bySource.crate, 5);
@@ -121,7 +124,7 @@ test('levels rebuild from events, count each thing once, and stay out of other p
     db.prepare("INSERT INTO follows (follower_id, followee_id) VALUES ('old', 'new'), ('new', 'old')").run();
     assert.equal(computeLevel('new').own.bySource.friend, 10);
     // A level-up after the first computation is announced once
-    for (let i = 0; i < 20; i++) ev('new', 'note', 'n' + i, '2026-12-22T0' + (i % 10) + ':00:00.000Z');
+    for (let i = 0; i < 20; i++) ev('new', 'note', 'n' + i, joinedLater);
     const up = computeLevel('new');
     assert.ok(up.own.level >= 2);
     computeLevel('new');
