@@ -23,6 +23,7 @@ import { migration018 } from './018_art_assets';
 import { migration019 } from './019_smart_healing';
 import { migration020 } from './020_reactions_and_sends';
 import { migration021 } from './021_playback_matches';
+import { migration022 } from './022_live_events';
 
 export const allMigrations: Migration[] = [
   migration001,
@@ -46,6 +47,7 @@ export const allMigrations: Migration[] = [
   migration019,
   migration020,
   migration021,
+  migration022,
 ];
 
 export interface MigrationSummary {

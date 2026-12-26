@@ -20,6 +20,12 @@ const MUSIC_DATA: Credit[] = [
   { name: 'Rate Your Music', url: 'https://rateyourmusic.com', use: 'Outbound links' },
 ];
 
+const LIVE: Credit[] = [
+  { name: 'Ticketmaster', url: 'https://www.ticketmaster.com', use: 'Shows and tickets, when set up' },
+  { name: 'MusicBrainz', url: 'https://musicbrainz.org', use: 'Shows (CC0)' },
+  { name: 'GeoNames', url: 'https://www.geonames.org', use: 'Towns and cities (CC BY 4.0)' },
+];
+
 const NEWS: Credit[] = [
   { name: 'Google News', url: 'https://news.google.com', use: 'Headlines' },
   { name: 'Music publications', url: 'https://pitchfork.com', use: 'Pitchfork, Stereogum, NME and more' },
@@ -55,6 +61,9 @@ export const CreditsContent: React.FC = () => (
   <>
     <PageSection title="Music data">
       <CreditList items={MUSIC_DATA} />
+    </PageSection>
+    <PageSection title="Live shows">
+      <CreditList items={LIVE} />
     </PageSection>
     <PageSection title="News">
       <CreditList items={NEWS} />

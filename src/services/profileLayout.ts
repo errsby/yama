@@ -18,6 +18,7 @@ export const PROFILE_SECTIONS = [
   { id: 'artists', label: 'Top artists' },
   { id: 'rated', label: 'Highest rated' },
   { id: 'crates', label: 'Crates' },
+  { id: 'shows', label: 'Shows' },
 ] as const;
 export type ProfileSectionId = (typeof PROFILE_SECTIONS)[number]['id'];
 

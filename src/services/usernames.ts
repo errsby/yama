@@ -13,7 +13,7 @@ const PATTERN = /^[a-z0-9][a-z0-9_]*$/;
 export const RESERVED_USERNAMES = new Set([
   'about', 'account', 'accounts', 'admin', 'administrator', 'api', 'app', 'assets', 'auth', 'blog', 'catalog',
   'credits', 'curator', 'deezer', 'discover', 'docs', 'explore', 'favicon', 'follow', 'followers', 'following',
-  'friends', 'help', 'home', 'icon', 'index', 'library', 'local', 'login', 'logout', 'mail', 'manage', 'manifest',
+  'friends', 'help', 'home', 'icon', 'index', 'library', 'live', 'local', 'login', 'logout', 'mail', 'manage', 'manifest',
   'me', 'media', 'moderator', 'new', 'news', 'null', 'official', 'privacy', 'profile', 'public', 'register',
   'reset', 'robots', 'root', 'search', 'security', 'settings', 'share', 'signin', 'signout', 'signup', 'sitemap',
   'staff', 'static', 'status', 'support', 'sw', 'system', 'terms', 'undefined', 'user', 'users', 'www', 'yama',

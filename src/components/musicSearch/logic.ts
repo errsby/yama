@@ -3,6 +3,7 @@
  * labels and the destination picker's list. No React and no network here, so it is all unit tested.
  */
 import type { GroupedAlbum, LibraryNode, ReleaseVersion, UnifiedArtistSummary, UnifiedTrackSummary } from '../../types';
+import { isRootDestination, ROOT_DEST_ID } from '../../services/destinations';
 
 export type FilterCategory = 'all' | 'tracks' | 'albums' | 'vinyl' | 'digital' | 'artists';
 
@@ -102,7 +103,7 @@ export function formatTag(format: string | null | undefined): 'Vinyl' | 'CD' | '
   return 'Digital';
 }
 
-export const ROOT_DEST_ID = 'uncategorized';
+export { isRootDestination, ROOT_DEST_ID };
 export const ROOT_DEST_NAME = 'Library root';
 
 export interface Destination {
@@ -112,8 +113,6 @@ export interface Destination {
   type: string;
   category?: string;
 }
-
-const isRoot = (id: string | null | undefined) => !id || id === ROOT_DEST_ID || id === 'root';
 
 /** Every crate a search result can go into, root first. `pathOf` gives a node's ancestors and itself. */
 export function buildDestinations(containers: readonly LibraryNode[], pathOf: (id: string) => LibraryNode[] | null): Destination[] {
@@ -140,7 +139,7 @@ export function filterDestinations(list: readonly Destination[], query: string):
 }
 
 export const destinationName = (id: string, list: readonly Destination[]): string =>
-  isRoot(id) ? ROOT_DEST_NAME : list.find(d => d.id === id)?.name || 'Selected crate';
+  isRootDestination(id) ? ROOT_DEST_NAME : list.find(d => d.id === id)?.name || 'Selected crate';
 
 /** Recently used destinations first (most recent first), the rest after, no repeats. */
 export function withRecentFirst(list: readonly Destination[], recentIds: readonly string[]): { recent: Destination[]; rest: Destination[] } {

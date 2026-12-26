@@ -78,6 +78,9 @@ const PRELUDE = `
     db.prepare("INSERT INTO heal_reports (id, user_id, target_type, target, reason, details, job_keys, status, created_at) VALUES (?, ?, 'album', '{}', 'cover', '', '[]', 'queued', 'now')").run('hr_' + tag, me);
     db.prepare("INSERT INTO curator_override_history (override_id, entity_type, entity_key, display_name, action, previous_overrides_json, new_overrides_json, actor) VALUES ('o', 'album', ?, 'x', 'set', '{}', '{}', ?)").run('k' + tag, me);
     db.prepare("INSERT INTO account_events (user_id, actor_id, action, detail, ip) VALUES (?, ?, 'role_changed', '', '')").run(other, me);
+    db.prepare("INSERT OR IGNORE INTO live_events (id, name, local_date, starts_at, past_after, first_seen_at, updated_at) VALUES ('ev_0123456789abcdef', 'A show', '2030-01-01', 1, 2, 1, 1)").run();
+    db.prepare("INSERT INTO live_attendance (user_id, event_id, status, rating, note) VALUES (?, 'ev_0123456789abcdef', 'went', 80, 'x')").run(me);
+    db.prepare("INSERT INTO live_notices (user_id, key, created_at) VALUES (?, 'near:x', 1)").run(me);
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, ...new TextEncoder().encode(tag)]);
     return saveUserMediaUpload({ userId: me, file: new File([png], 'a.png', { type: 'image/png' }), kind: 'avatar' });
   };

@@ -14,6 +14,7 @@ import {
   Loader2,
   Sparkles,
   Star,
+  Ticket,
 } from 'lucide-react';
 import {
   discoverPeople,
@@ -89,6 +90,8 @@ interface Props {
   onToggleRateMode?: () => void;
   onOpenProfile?: () => void;
   onOpenMedia?: () => void;
+  /** Opens Live, on a search when something follows ">live". */
+  onOpenLive?: (query: string) => void;
   onTriggerDidYouKnow?: () => void;
   /** Opens a library page in a workspace tab (⌘↵ / ⌘-click: in the background; with ⇧: switching to it). */
   onOpenNodeInNewTab?: (node: LibraryNode, switchTo: boolean) => void;
@@ -144,6 +147,7 @@ export const CommandPaletteModal: React.FC<Props> = ({
   onToggleRateMode,
   onOpenProfile,
   onOpenMedia,
+  onOpenLive,
   onOpenNodeInNewTab,
   onOpenProfileInNewTab,
   onTriggerDidYouKnow,
@@ -393,6 +397,22 @@ export const CommandPaletteModal: React.FC<Props> = ({
         icon: <Newspaper size={16} style={{ color: '#f3a87b' }} />,
         onSelect: () => {
           onOpenMedia();
+          onClose();
+        },
+      });
+    }
+
+    const liveQuery = cmdRaw.match(/^(?:live|shows|gigs|concerts)\s+(.+)$/i)?.[1]?.trim() || '';
+    if (onOpenLive && (!cmdQ || liveQuery || 'live concerts gigs shows festivals tickets tour'.includes(cmdQ))) {
+      commands.push({
+        kind: 'command',
+        id: 'cmd-open-live',
+        title: liveQuery ? `Live: ${liveQuery}` : 'Live',
+        subtitle: liveQuery ? 'Find shows by artist, venue, festival or city' : 'Concerts and festivals near you and anywhere. Add a name to search',
+        badge: '/live',
+        icon: <Ticket size={16} style={{ color: '#f3a87b' }} />,
+        onSelect: () => {
+          onOpenLive(liveQuery);
           onClose();
         },
       });

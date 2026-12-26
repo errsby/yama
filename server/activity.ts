@@ -11,12 +11,16 @@ import { isBlockedEitherWay, isOffline } from './socialSafety';
 import { visibilityFor } from './social';
 import { matchKey, primaryArtistKey, usableId } from '../src/services/matchKeys';
 import type { ReactionSummary } from '../src/services/socialEverywhere';
+import { liveTitle, type AttendanceStatus, type LiveEvent } from '../src/services/live';
+import { attendanceOf, canSeeShow } from './live/attendance';
+import { eventsById } from './live/query';
+import { liveReady } from './live/store';
 
 const newId = () => `act_${Date.now().toString(36)}${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}`;
 const nowIso = () => new Date().toISOString();
 
-export type ActivityKind = 'rated' | 'standout' | 'crate' | 'note' | 'follow';
-type SubjectType = 'album' | 'artist' | 'track' | 'crate' | 'user';
+export type ActivityKind = 'rated' | 'standout' | 'crate' | 'note' | 'follow' | 'show';
+type SubjectType = 'album' | 'artist' | 'track' | 'crate' | 'user' | 'event';
 
 /** What each kind needs the viewer to be allowed to see, besides `activity`. */
 const KIND_ITEM: Record<ActivityKind, 'ratings' | 'crates' | 'notes' | 'profile'> = {
@@ -25,6 +29,8 @@ const KIND_ITEM: Record<ActivityKind, 'ratings' | 'crates' | 'notes' | 'profile'
   crate: 'crates',
   note: 'notes',
   follow: 'profile',
+  // Shows have an audience of their own, checked for each one below
+  show: 'profile',
 };
 
 /** Repeats of the same thing within this window (a slider drag, retyped notes) add no new row. */
@@ -493,7 +499,10 @@ export interface FeedItem {
   target?: { username: string; displayName: string; avatarUrl: string };
   /** How it meets your own library: "you rated it 8", "you both Standout". */
   context?: { yourRating: number | null; youStandout: boolean };
-  /** Ratings and Standouts: reactions on it (added by socialEverywhere.withFeedReactions). */
+  /** Shows: the show as it is now, with what they said about it. */
+  event?: LiveEvent;
+  attending?: AttendanceStatus;
+  /** Ratings, Standouts and shows: reactions on it (added by socialEverywhere.withFeedReactions). */
   reactions?: ReactionSummary;
 }
 
@@ -558,7 +567,7 @@ export function activityFeed(
   const next = more && last ? `${last.created_at}|${last.id}` : null;
 
   // Current state of the things they rated (newer rating, Standout cleared, crate deleted)
-  const nodeIds = rows.filter(r => r.subject_type !== 'track' && r.subject_type !== 'user').map(r => r.subject_id);
+  const nodeIds = rows.filter(r => r.subject_type !== 'track' && r.subject_type !== 'user' && r.subject_type !== 'event').map(r => r.subject_id);
   const trackIds = rows.filter(r => r.subject_type === 'track').map(r => Number(r.subject_id)).filter(Number.isFinite);
   const nodeNow = new Map<string, { rating: number | null; name: string; cover_url: string; user_id: string }>();
   if (nodeIds.length) {
@@ -574,6 +583,9 @@ export function activityFeed(
       .all(...trackIds) as { id: number; user_id: string; rating: number | null; is_pick: number; cover_url: string }[])
       trackNow.set(String(t.id), t);
   }
+
+  const showIds = rows.filter(r => r.subject_type === 'event').map(r => r.subject_id);
+  const shows = showIds.length && liveReady(db) ? eventsById(showIds, viewerId, db) : new Map<string, LiveEvent>();
 
   let mine: ReturnType<typeof viewerRatings> | null = null;
   const items: FeedItem[] = [];
@@ -609,6 +621,16 @@ export function activityFeed(
       if (!target || !target.username) continue;
       if (target.id !== viewerId && (isBlockedEitherWay(viewerId, target.id, db) || !visibilityFor(target.id, viewerId, db).profile)) continue;
       item.target = publicPerson(target);
+    } else if (r.subject_type === 'event') {
+      // Still marked, and still something they let the viewer see
+      const event = shows.get(r.subject_id);
+      const mark = event ? attendanceOf(r.user_id, event.id, db) : null;
+      if (!event || !mark || !canSeeShow(r.user_id, viewerId, mark.audience, db)) continue;
+      item.event = event;
+      item.attending = mark.status;
+      item.subject.id = event.id;
+      item.subject.name = liveTitle(event);
+      item.subject.cover = event.image;
     } else if (r.subject_type === 'track') {
       const now = trackNow.get(r.subject_id);
       if (now && now.user_id === r.user_id) {

@@ -1,5 +1,5 @@
 /**
- * One Share page for tracks, albums and artists: "Send to friends" (in-app) and "Share outside Yama" (links).
+ * One Share page for tracks, albums, artists and shows: "Send to friends" (in-app) and "Share outside Yama" (links).
  * It is an Index subpage (Index › Share "…", components/ShareModal SharePage): opening it opens the Index drawer
  * on that page. Kept in its own module so the Share page and the social Send pieces can both use it without
  * importing each other.
@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react';
 
 export interface ShareTarget {
-  type: 'track' | 'album' | 'artist';
+  type: 'track' | 'album' | 'artist' | 'event';
   title: string;
   artist?: string;
   album?: string;
@@ -15,6 +15,9 @@ export interface ShareTarget {
   mb?: string;
   cover_url?: string;
   year?: number;
+  /** A show (Live): its id, and its date in words. `album` holds the venue and town. */
+  eventId?: string;
+  when?: string;
 }
 
 /** Which part the window opens on: "Send" entries open on friends, "Share" entries on links. */

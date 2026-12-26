@@ -47,6 +47,10 @@ In terminal 2 (Vite client with HMR on port 5173):
 bun run dev:client
 ```
 
+### Live listings (optional)
+Live shows concerts and festivals. Set `TICKETMASTER_API_KEY` (free, from developer.ticketmaster.com) for full listings;
+without it only MusicBrainz's community listings show. See [server/live/README.md](server/live/README.md).
+
 ## Branches and releases
 
 Two branches: `dev` (beta) and `main` (release).

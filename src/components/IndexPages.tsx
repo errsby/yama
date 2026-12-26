@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, Inbox as InboxIcon, Award, Bell, ChevronRight, Library, Newspaper, Settings, ShieldCheck, Sparkles, Star, Users } from 'lucide-react';
+import { Activity, ArrowUpRight, Inbox as InboxIcon, Award, Bell, ChevronRight, Library, Newspaper, Settings, ShieldCheck, Sparkles, Star, Ticket, Users } from 'lucide-react';
 import type { LibraryNode, RateScale, Track } from '../types';
 import { isReviewableNode } from '../types';
 import { formatRatingShort, isRated } from '../ratingUtils';
@@ -13,6 +13,7 @@ import { TastePeoplePage } from './ProfileTaste';
 import { NotificationsPage, ReportPage, UnreadBadge, getReportTarget } from './SocialSafety';
 import { SettingsPanel, type SettingsPanelProps } from './SettingsPanel';
 import { fetchAuthMe } from '../api';
+import { openLive } from './live/liveStore';
 import { SharePage, sharePageTitle } from './ShareModal';
 import { IndexSubpageSlot, getIndexSubpage } from './IndexSubpage';
 
@@ -40,8 +41,8 @@ export function indexPageParent(page: IndexPageId): IndexPageId | undefined {
 }
 
 export interface IndexEntry {
-  /** An Index page, or 'news': a link that leaves the Index for the News page. */
-  id: Exclude<IndexPageId, 'home' | 'report' | 'share' | 'tool'> | 'news';
+  /** An Index page, or 'news' and 'live': links that leave the Index for those pages. */
+  id: Exclude<IndexPageId, 'home' | 'report' | 'share' | 'tool'> | 'news' | 'live';
   label: string;
   description: string;
   icon: React.ReactNode;
@@ -75,6 +76,14 @@ export const INDEX_ENTRIES: IndexEntry[] = [
     link: true,
   },
   {
+    id: 'live',
+    label: 'Live',
+    description: 'Concerts and festivals.',
+    icon: <Ticket size={13} />,
+    section: 'Explore',
+    link: true,
+  },
+  {
     id: 'activity',
     label: 'Activity',
     description: 'What people you follow did.',
@@ -98,7 +107,7 @@ export const INDEX_ENTRIES: IndexEntry[] = [
   {
     id: 'notifications',
     label: 'Notifications',
-    description: 'Follows and friends.',
+    description: 'Follows, friends and shows.',
     icon: <Bell size={13} />,
     section: 'Social',
   },
@@ -403,7 +412,7 @@ const HomePage: React.FC<{
                     type="button"
                     className={`ix-hub-row${e.soon ? ' ix-is-soon' : ''}`}
                     title={e.description}
-                    onClick={() => (e.id === 'news' ? onOpenNews() : onNavigate(e.id))}
+                    onClick={() => (e.id === 'news' ? onOpenNews() : e.id === 'live' ? openLive() : onNavigate(e.id))}
                   >
                     <span className="ix-hub-icon">{e.icon}</span>
                     <span className="ix-hub-name">{e.label}</span>

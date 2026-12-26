@@ -132,7 +132,7 @@ test('privacy settings, blocks, reports and notifications', () => {
 
     // Defaults: public profile, crates, ratings; notes only for the owner
     const priv = await call('/api/social/privacy', { token: tc });
-    assert.deepEqual(priv.privacy, { profile: 'public', ratings: 'public', crates: 'public', notes: 'self', history: 'public', activity: 'public' });
+    assert.deepEqual(priv.privacy, { profile: 'public', ratings: 'public', crates: 'public', notes: 'self', history: 'public', activity: 'public', shows: 'friends' });
     assert.equal((await call('/api/social/privacy')).status, 401);
     let lib = (await call('/api/users/cat/library')).tree.filter(n => n.name === 'Secret Album');
     assert.equal(lib.length, 1);

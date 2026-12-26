@@ -202,7 +202,7 @@ const REACTION_ICON: Record<ReactionKey, React.ReactNode> = {
  */
 export const ReactionBar: React.FC<{
   owner: string;
-  target: { type: 'album' | 'artist' | 'track'; id: string } | undefined;
+  target: { type: 'album' | 'artist' | 'track' | 'event'; id: string } | undefined;
   summary: ReactionSummary | undefined;
   /** Your own rating: counts only, nothing to tap. */
   self?: boolean;

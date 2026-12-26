@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback, useLayoutEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   SYSTEM_RECENTLY_PLAYED_ID,
@@ -105,7 +105,10 @@ import { DeleteAccountPage } from './components/DeleteAccountPage';
 import { CoverArt, folderArtUrl } from './components/CoverArt';
 import { HeaderProfileButton } from './components/HeaderProfileCard';
 import { getCratePalette, isCrateArtUrl } from './services/crateArt';
+import { isRootDestination } from './services/destinations';
 import { usernameFromPath } from './services/usernames';
+import { eventFromPath, isLivePath, liveTitle, livePath } from './services/live';
+import { OPEN_LIVE_EVENT, openLive, type OpenLiveDetail } from './components/live/liveStore';
 import { guardUnsaved, hasUnsavedChanges } from './services/unsavedGuard';
 import { EDIT_PROFILE_EVENT, OPEN_PROFILE_EVENT, OPEN_PROFILE_TAB_EVENT, PublicProfilePage, SIGN_IN_EVENT, prefetchPublicProfile, ProfileFriends } from './components/Social';
 import { OPEN_REPORT_EVENT, UnreadBadge, WhoCanSeeThis } from './components/SocialSafety';
@@ -223,6 +226,7 @@ import {
   Pause,
   Loader2,
   Compass,
+  Ticket,
   Tag,
   Sliders,
   Star,
@@ -250,6 +254,8 @@ import { mod, MOD, ALT } from './keyLabels';
 import {
   type Workspace,
   MEDIA_PAGE_ID,
+  livePageId,
+  liveTargetFromPageId,
   profilePageId,
   profileSlugFromPageId,
   isAppPageId,
@@ -433,6 +439,10 @@ const getInitialNavMenuState = (): NavMenuSavedState => {
   };
 };
 
+// Live loads when it is first opened, so it adds nothing to starting the app
+const LivePage = lazy(() => import('./components/live/LivePage').then(m => ({ default: m.LivePage })));
+const LiveEventPage = lazy(() => import('./components/live/LiveEventPage').then(m => ({ default: m.LiveEventPage })));
+
 /** The signed-in account's username: their own profile lives at /<username> as well as /profile. */
 let ownProfileSlug = '';
 
@@ -447,6 +457,9 @@ const publicSlugFromPath = (pathname: string): string => {
   const name = usernameFromPath(pathname);
   return name && name !== ownProfileSlug ? name : '';
 };
+
+/** Live in an address: 'home' for /live, an event id for /live/<id>, else ''. */
+const liveTargetFromPath = (pathname: string): string => (isLivePath(pathname) ? eventFromPath(pathname) || 'home' : '');
 
 const isMediaPathname = (pathname: string): boolean => {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
@@ -468,7 +481,7 @@ const isTabShortcut = (e: KeyboardEvent): boolean => {
 const getAppRootPathname = (pathname?: string): string => {
   const raw = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
   // Profile addresses (/<username>) sit on the root
-  if (usernameFromPath(raw)) return '/';
+  if (usernameFromPath(raw) || isLivePath(raw)) return '/';
   if (isProfilePathname(raw)) {
     const stripped = raw.replace(/\/profile\/?$/, '');
     return stripped ? `${stripped}/` : '/';
@@ -950,9 +963,32 @@ export const App: React.FC = () => {
   const isMediaModeRef = useRef(isMediaMode);
   isMediaModeRef.current = isMediaMode;
   // Someone else's profile (ymfm.pw/<username>), shown in place of the crate page
-  const [publicProfileSlug, setPublicProfileSlug] = useState<string>(() =>
+  const [publicProfileSlug, setPublicProfileSlugState] = useState<string>(() =>
     typeof window !== 'undefined' ? publicSlugFromPath(window.location.pathname) : ''
   );
+  // Live (/live) or one show (/live/<id>), shown in place of the crate page: '', 'home' or an event id
+  const [livePage, setLivePage] = useState<string>(() => (typeof window !== 'undefined' ? liveTargetFromPath(window.location.pathname) : ''));
+  const livePageRef = useRef(livePage);
+  /** Names and pictures for the tabs of shows opened, kept so a reload names them at once. */
+  const [liveTabMeta, setLiveTabMeta] = useState<Record<string, { label: string; cover: string | null }>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('yama:live-tabs') || '{}') || {};
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('yama:live-tabs', JSON.stringify(Object.fromEntries(Object.entries(liveTabMeta).slice(-30))));
+    } catch {}
+  }, [liveTabMeta]);
+  livePageRef.current = livePage;
+  /** Every move to another page goes through here, so it also leaves Live. */
+  const setPublicProfileSlug = (slug: string) => {
+    livePageRef.current = '';
+    setLivePage('');
+    setPublicProfileSlugState(slug);
+  };
   const [selectedMediaArchiveDate, setSelectedMediaArchiveDate] = useState<string | null>(null);
   const [mediaArchives, setMediaArchives] = useState<MediaArchiveSummary[]>(
     () => getCachedMediaNews(null)?.availableArchives || []
@@ -1005,18 +1041,20 @@ export const App: React.FC = () => {
   // Media and library share one scroller: remember where each was, so switching back and forth
   // lands where you left instead of inheriting the other page's position.
   const mainScrollRef = useRef<HTMLElement>(null);
-  const pageScrollRef = useRef({ media: 0, library: 0, libraryNodeId: '' });
+  const pageScrollRef = useRef({ media: 0, library: 0, libraryNodeId: '', live: {} as Record<string, number> });
   useLayoutEffect(() => {
     const el = mainScrollRef.current;
     if (!el) return;
     const saved = pageScrollRef.current;
-    el.scrollTop = isMediaMode
+    el.scrollTop = livePage
+      ? saved.live[livePage] || 0
+      : isMediaMode
       ? saved.media
       : saved.libraryNodeId === activeNodeIdRef.current
         ? saved.library
         : 0;
     setIsScrolled(el.scrollTop > 15);
-  }, [isMediaMode]);
+  }, [isMediaMode, livePage]);
   const [activeTrack, setActiveTrack] = useState<Track | null>(null);
 
   // Modals state
@@ -2051,6 +2089,34 @@ export const App: React.FC = () => {
     }
   };
 
+  /** Live, or one show by its id: a page of its own in the main area. */
+  const navigateToLive = (target = 'home', pushHistory = true) => {
+    if (pushHistory && hasUnsavedChanges()) {
+      guardUnsaved(() => navigateToLive(target, pushHistory));
+      return;
+    }
+    if (pushHistory && livePageRef.current === target) return;
+    setPublicProfileSlugState('');
+    isMediaModeRef.current = false;
+    setIsMediaMode(false);
+    isProfileModeRef.current = false;
+    setIsProfileMode(false);
+    livePageRef.current = target;
+    // A show opened afresh starts at its top; Back keeps where you were
+    if (pushHistory && target !== 'home') delete pageScrollRef.current.live[target];
+    setLivePage(target);
+    setSelectedTrackIds(new Set());
+    setSelectedNodeIds(new Set());
+    if (!isMenuPinnedRef.current && libDockSide === 'floating') setTreeDropdownOpen(false);
+    if (pushHistory) {
+      window.history.pushState(
+        { livePage: target, workspaceId: activeWorkspaceIdRef.current, time: Date.now(), depth: ++navDepthRef.current },
+        '',
+        target === 'home' ? '/live' : livePath(target)
+      );
+    }
+  };
+
   const navigateToProfile = (pushHistory = true) => {
     if (profileHiddenRef.current) return;
     setPublicProfileSlug('');
@@ -2194,7 +2260,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     setFilterText('');
     setTrackFilters(EMPTY_TRACK_FILTERS);
-  }, [activeNodeId, isProfileMode, isMediaMode]);
+  }, [activeNodeId, isProfileMode, isMediaMode, livePage]);
 
   const activeNode = useMemo(() => {
     if (isProfileMode && (!activeNodeId || isProfileNode(activeNodeId))) {
@@ -2220,7 +2286,7 @@ export const App: React.FC = () => {
 
   /** Artwork (or palette gradient) of the item on screen, for the blurred app-wide and dock backdrops. */
   const ambientStyle = useMemo<{ key: string; style: React.CSSProperties } | null>(() => {
-    if (!activeNode || isMediaMode) return null;
+    if (!activeNode || isMediaMode || livePage) return null;
     const cover = activeNode.cover_url?.trim();
     const art = heroBackdrop && activeNode.type !== 'Folder' ? heroBackdrop : cover && cover !== '—' ? cover : null;
     if (art) return { key: art, style: { backgroundImage: `url(${art})` } };
@@ -2229,7 +2295,7 @@ export const App: React.FC = () => {
       key: `palette:${activeNode.name}`,
       style: { background: `linear-gradient(120deg, ${palette[1]} 0%, ${palette[2]} 100%)` },
     };
-  }, [activeNode, isMediaMode, heroBackdrop]);
+  }, [activeNode, isMediaMode, livePage, heroBackdrop]);
 
   const activePath = useMemo(() => {
     if (!activeNode) return [];
@@ -2920,7 +2986,9 @@ export const App: React.FC = () => {
   };
 
   // ---- Workspace tabs: every page (library, Discover, profiles, Media) can live in a tab, as in a browser ----
-  const currentPageId = publicProfileSlug
+  const currentPageId = livePage
+    ? livePageId(livePage)
+    : publicProfileSlug
     ? profilePageId(publicProfileSlug)
     : isMediaMode
       ? MEDIA_PAGE_ID
@@ -3013,6 +3081,12 @@ export const App: React.FC = () => {
     if (pageId === MEDIA_PAGE_ID) {
       navigateToMedia(false);
       window.history.replaceState({ inMedia: true, workspaceId: ws.id, depth }, '', getAppRootPathname());
+      return;
+    }
+    const live = liveTargetFromPageId(pageId);
+    if (live) {
+      navigateToLive(live, false);
+      window.history.replaceState({ livePage: live, workspaceId: ws.id, depth }, '', live === 'home' ? '/live' : livePath(live));
       return;
     }
     const slug = profileSlugFromPageId(pageId);
@@ -3198,6 +3272,10 @@ export const App: React.FC = () => {
       navigateToMedia();
       return;
     }
+    if (liveTargetFromPageId(pageId)) {
+      navigateToLive(liveTargetFromPageId(pageId));
+      return;
+    }
     if (isProfileNode(pageId)) {
       navigateToProfile();
       return;
@@ -3305,6 +3383,11 @@ export const App: React.FC = () => {
     if (pageId === MEDIA_PAGE_ID) {
       return { title: 'Media', kind: 'Page', cover: null as string | null, coverType: 'folder' as const, round: false, url: '' };
     }
+    const live = liveTargetFromPageId(pageId);
+    if (live) {
+      const show = live !== 'home';
+      return { title: show ? liveTabMeta[live]?.label || 'Show' : 'Live', kind: show ? 'Live · Show' : 'Page', cover: (show && liveTabMeta[live]?.cover) || null, coverType: 'artist' as const, round: false, url: show ? livePath(live) : '/live' };
+    }
     const slug = profileSlugFromPageId(pageId);
     if (isProfileNode(pageId) || (slug && slug === ownProfileSlug)) {
       return {
@@ -3343,6 +3426,7 @@ export const App: React.FC = () => {
   /** A tab's icon: its artwork, or the page's own symbol. */
   const renderTabIcon = (ws: Workspace, size = 14) => {
     if (ws.nodeId === MEDIA_PAGE_ID) return <Newspaper size={size - 1} strokeWidth={2.2} style={{ color: '#f3a87b' }} />;
+    if (liveTargetFromPageId(ws.nodeId) && !liveTabMeta[liveTargetFromPageId(ws.nodeId)]?.cover) return <Ticket size={size - 1} strokeWidth={2.2} style={{ color: '#f3a87b' }} />;
     const d = describeTab(ws);
     return (
       <CoverArt
@@ -4506,13 +4590,25 @@ export const App: React.FC = () => {
     if (!ownUsername) return;
     const path = window.location.pathname;
     if (usernameFromPath(path) === ownUsername) {
-      setPublicProfileSlug(prev => (prev === ownUsername ? '' : prev));
+      setPublicProfileSlugState(prev => (prev === ownUsername ? '' : prev));
       if (!isProfileModeRef.current) navigateToProfile(false);
     } else if (isProfileModeRef.current && /^\/profile\/?$/.test(path)) {
       window.history.replaceState(window.history.state, '', `/${ownUsername}`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ownUsername]);
+
+  const openLiveRef = useRef<(d: OpenLiveDetail) => void>(() => {});
+  openLiveRef.current = d => {
+    const target = d.event || 'home';
+    if (d.newTab) openPageInNewTab(livePageId(target), { switchTo: false, label: d.event ? 'Show' : 'Live' });
+    else navigateToLive(target);
+  };
+  useEffect(() => {
+    const on = (e: Event) => openLiveRef.current((e as CustomEvent<OpenLiveDetail>).detail || {});
+    window.addEventListener(OPEN_LIVE_EVENT, on);
+    return () => window.removeEventListener(OPEN_LIVE_EVENT, on);
+  }, []);
 
   const openProfileRef = useRef<(username: string) => void>(() => {});
   openProfileRef.current = (raw: string) => {
@@ -6247,6 +6343,12 @@ export const App: React.FC = () => {
     }
     try {
       const searchTrackRaw = e.dataTransfer.getData('text/fmsort-search-track');
+      if (searchTrackRaw && isRootDestination(targetNode.id)) {
+        // A track always goes into a crate, never the library root
+        showToast('Drop tracks onto a crate');
+        clearDragState();
+        return true;
+      }
       if (searchTrackRaw) {
         const data = JSON.parse(searchTrackRaw);
         const res = await importSingleTrack({
@@ -7611,6 +7713,13 @@ export const App: React.FC = () => {
       icon: <Newspaper size={14} style={{ color: '#f3a87b' }} />,
       onOpen: mode => pickerOpenPage(MEDIA_PAGE_ID, mode),
     });
+    pages.push({
+      id: livePageId('home'),
+      title: 'Live',
+      sub: 'Concerts, shows and festivals',
+      icon: <Ticket size={14} style={{ color: '#f3a87b' }} />,
+      onOpen: mode => pickerOpenPage(livePageId('home'), mode),
+    });
     if (authAuthenticated && !profileHiddenRef.current) {
       pages.push({
         id: LOCAL_PROFILE_NODE_ID,
@@ -7719,7 +7828,7 @@ export const App: React.FC = () => {
     const hasChildren = n.children && n.children.length > 0;
     const isSearching = Boolean(workspacePickerSearch.trim());
     const isOpen = isSearching || (openNodes[n.id] ?? false);
-    const isCurrentActive = activeNode?.id === n.id && !isMediaMode && !publicProfileSlug && !isProfileMode;
+    const isCurrentActive = activeNode?.id === n.id && !isMediaMode && !livePage && !publicProfileSlug && !isProfileMode;
     const openWs = workspaces.find(w => w.nodeId === pageIdForNode(n));
 
     return (
@@ -8791,6 +8900,14 @@ export const App: React.FC = () => {
     window.addEventListener('pointercancel', onUp);
   };
 
+  /** The workspace dock's bar slot on Live's pages, as on Media. */
+  const liveBarSlot = (
+    <div
+      ref={setWsBarSlot}
+      className={`workspace-bar-slot media-bar-slot ${wsDragPhase !== 'idle' ? 'is-drop-zone' : ''} ${wsDragPhase === 'over-bar' ? 'is-over' : ''}`}
+    />
+  );
+
   /** The account page in the Index: the account when signed in, a way to sign in otherwise. */
   // Signing out (or deleting the account) lands on the front door, the splash
   const landSignedOut = (notice = '') => {
@@ -9301,10 +9418,11 @@ export const App: React.FC = () => {
                     />
                   )}
 
-                  {/* Filter Box */}
+                  {/* Filter Box (Live has its own search) */}
                   <div
                     className="header-filter-box"
-                    style={targetFilterWidth ? { width: `${targetFilterWidth}px` } : undefined}
+                    hidden={Boolean(livePage)}
+                    style={{ ...(targetFilterWidth ? { width: `${targetFilterWidth}px` } : {}), ...(livePage ? { display: 'none' } : {}) }}
                   >
                     <Search size={13} className="header-filter-icon" />
                     <input
@@ -9330,7 +9448,7 @@ export const App: React.FC = () => {
                   </div>
 
                   {/* Add Music Button with [A] keybind (only for editable library crates) */}
-                  {!isMediaMode && !activeNode?.id.startsWith('discover:') && !isRecentlyPlayedNodeId(activeNode?.id) && (
+                  {!isMediaMode && !livePage && !activeNode?.id.startsWith('discover:') && !isRecentlyPlayedNodeId(activeNode?.id) && (
                     <div className="header-add-music-container" ref={addMusicRef}>
                       <button
                         type="button"
@@ -9463,7 +9581,9 @@ export const App: React.FC = () => {
               if (e.target !== e.currentTarget) return;
               const top = e.currentTarget.scrollTop;
               setIsScrolled(top > 15);
-              if (isMediaModeRef.current) {
+              if (livePageRef.current) {
+                pageScrollRef.current.live[livePageRef.current] = top;
+              } else if (isMediaModeRef.current) {
                 pageScrollRef.current.media = top;
               } else {
                 pageScrollRef.current.library = top;
@@ -9474,7 +9594,25 @@ export const App: React.FC = () => {
             onDragLeave={handleEmptySpaceDragLeave}
             onDrop={handleEmptySpaceDrop}
           >
-        {publicProfileSlug ? (
+        {livePage ? (
+          <Suspense fallback={<div className="page-shell" />}>
+            {livePage === 'home' ? (
+              <LivePage barSlot={liveBarSlot} />
+            ) : (
+              <LiveEventPage
+                key={livePage}
+                id={livePage}
+                scale={appSettings.rateScale}
+                barSlot={liveBarSlot}
+                onLoaded={(id, e) => {
+                  // The tab is named after the show, whenever its tab was made
+                  const label = liveTitle(e);
+                  setLiveTabMeta(prev => (prev[id]?.label === label ? prev : { ...prev, [id]: { label, cover: e.image || null } }));
+                }}
+              />
+            )}
+          </Suspense>
+        ) : publicProfileSlug ? (
           <PublicProfilePage
             username={publicProfileSlug}
             wsDocked={wsSlotOpen}
@@ -10745,6 +10883,7 @@ export const App: React.FC = () => {
         onToggleRateMode={() => handleUpdateAppSetting('rateModeEnabled', !appSettings.rateModeEnabled)}
         onOpenProfile={authAuthenticated ? () => navigateToProfile() : undefined}
         onOpenMedia={() => navigateToMedia()}
+        onOpenLive={q => (q ? openLive({ q }) : navigateToLive())}
         onTriggerDidYouKnow={() => triggerDidYouKnow({ openDrawer: false })}
         onOpenNodeInNewTab={appSettings.disableWorkspaces ? undefined : (node, switchTo) => openInNewWorkspace(node, switchTo)}
         onOpenProfileInNewTab={appSettings.disableWorkspaces ? undefined : (username, switchTo) => openProfileInNewTab(username, switchTo)}
@@ -11483,6 +11622,18 @@ export const App: React.FC = () => {
           >
             <Compass size={13} strokeWidth={2.2} />
             <UnreadBadge />
+          </button>
+
+          {/* Live: concerts and festivals, a page of its own */}
+          <button
+            type="button"
+            className={`drawer-crumb-btn drawer-index-btn drawer-live-btn ${livePage ? 'is-open' : ''}`}
+            onClick={e => (e.metaKey || e.ctrlKey ? openPageInNewTab(livePageId('home'), { switchTo: e.shiftKey, label: 'Live' }) : navigateToLive())}
+            title="Live: concerts and festivals"
+            aria-label="Live"
+            aria-current={livePage ? 'page' : undefined}
+          >
+            <Ticket size={13} strokeWidth={2.2} />
           </button>
 
           {/* Rate Mode Split Toggle + Settings Menu Arrow */}

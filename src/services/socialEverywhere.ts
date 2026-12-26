@@ -29,9 +29,9 @@ export interface ReactionSummary {
 
 export const EMPTY_REACTIONS: ReactionSummary = { counts: {}, total: 0, mine: null };
 
-/** The item a reaction or a send points at: someone's own album, artist or track row. */
-export type SocialSubjectType = 'album' | 'artist' | 'track';
-export const isSocialSubjectType = (v: unknown): v is SocialSubjectType => v === 'album' || v === 'artist' || v === 'track';
+/** The item a reaction or a send points at: someone's own album, artist or track row, or a show (Live). */
+export type SocialSubjectType = 'album' | 'artist' | 'track' | 'event';
+export const isSocialSubjectType = (v: unknown): v is SocialSubjectType => v === 'album' || v === 'artist' || v === 'track' || v === 'event';
 
 // ------------------------------------------------------------------ who can send you music
 

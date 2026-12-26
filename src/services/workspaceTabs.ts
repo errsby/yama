@@ -6,7 +6,8 @@
  * - a library node id, or a Discover page (`discover:...`);
  * - your own profile (`LOCAL_PROFILE_NODE_ID`);
  * - someone's public profile (`page:profile:<username>`);
- * - the Media center (`page:media`).
+ * - the Media center (`page:media`);
+ * - Live (`page:live`), or one show (`page:live:<event id>`).
  */
 import { isProfileNode } from '../types';
 
@@ -26,6 +27,13 @@ export interface Workspace {
 export const MEDIA_PAGE_ID = 'page:media';
 const PROFILE_PAGE_PREFIX = 'page:profile:';
 
+const LIVE_PAGE_ID = 'page:live';
+/** Live's page id: the page itself ('home') or one show, by its id. */
+export const livePageId = (target: string) => (target === 'home' ? LIVE_PAGE_ID : `${LIVE_PAGE_ID}:${target}`);
+/** 'home', an event id, or '' when the page isn't Live. */
+export const liveTargetFromPageId = (pageId: string | undefined | null): string =>
+  pageId === LIVE_PAGE_ID ? 'home' : pageId?.startsWith(`${LIVE_PAGE_ID}:`) ? pageId.slice(LIVE_PAGE_ID.length + 1) : '';
+
 export const profilePageId = (username: string) => `${PROFILE_PAGE_PREFIX}${username.toLowerCase()}`;
 
 export const profileSlugFromPageId = (pageId: string | undefined | null): string =>
@@ -35,7 +43,7 @@ export const isDiscoverPageId = (pageId: string | undefined | null) => Boolean(p
 
 /** Pages that are not part of the library tree, and whose tab content the library reload must not touch. */
 export const isAppPageId = (pageId: string | undefined | null): boolean =>
-  Boolean(pageId) && (pageId === MEDIA_PAGE_ID || Boolean(profileSlugFromPageId(pageId)) || isProfileNode(pageId || ''));
+  Boolean(pageId) && (pageId === MEDIA_PAGE_ID || Boolean(liveTargetFromPageId(pageId)) || Boolean(profileSlugFromPageId(pageId)) || isProfileNode(pageId || ''));
 
 /** Any page a tab can hold that is not a library node. */
 export const isNonLibraryPageId = (pageId: string | undefined | null) => isAppPageId(pageId) || isDiscoverPageId(pageId);

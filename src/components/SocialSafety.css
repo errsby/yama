@@ -140,3 +140,5 @@ a.ss-note-who:hover .ss-note-text b { text-decoration: underline; text-underline
 .ss-note-follow:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
 .ss-note-friends { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11px; color: #71717a; white-space: nowrap; }
 .ss-note-err { position: absolute; right: 0; top: calc(100% + 3px); z-index: 2; max-width: 220px; padding: 3px 6px; border-radius: 4px; background: #27272a; color: #fca5a5; font-size: 10.5px; line-height: 1.3; white-space: normal; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
+
+.ss-note-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

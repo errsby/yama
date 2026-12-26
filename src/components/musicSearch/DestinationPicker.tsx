@@ -13,12 +13,14 @@ interface Props {
   value: string;
   valueName: string;
   recentIds: string[];
+  /** A line above the list (a track waiting for a crate) */
+  heading?: string | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (id: string) => void;
 }
 
-export const DestinationPicker: React.FC<Props> = ({ destinations, value, valueName, recentIds, open, onOpenChange, onChange }) => {
+export const DestinationPicker: React.FC<Props> = ({ destinations, value, valueName, recentIds, heading, open, onOpenChange, onChange }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -143,6 +145,7 @@ export const DestinationPicker: React.FC<Props> = ({ destinations, value, valueN
             role="dialog"
             aria-label="Choose a destination"
           >
+            {heading && <div className="ms-dest-heading">{heading}</div>}
             <div className="ms-dest-search">
               <Search size={13} />
               <input ref={inputRef} value={text} onChange={e => setText(e.target.value)} placeholder="Find a crate or folder" aria-label="Find a crate or folder" />

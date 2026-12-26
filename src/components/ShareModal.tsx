@@ -12,6 +12,7 @@ import { resolveShareLinksApi } from '../api';
 import { getShareRequest, useShareRequest, type ShareFocus, type ShareTarget } from '../services/shareStore';
 import { SendToFriends, sendSubjectFor } from './social/SendAndInbox';
 import { useSocialMode } from './social/socialMode';
+import { livePath } from '../services/live';
 import './ShareModal.css';
 
 export type { ShareTarget } from '../services/shareStore';
@@ -30,7 +31,7 @@ interface PlatformDef {
   getUrl: (t: ShareTarget) => string;
 }
 
-const KIND: Record<ShareTarget['type'], string> = { track: 'Track', album: 'Album', artist: 'Artist' };
+const KIND: Record<ShareTarget['type'], string> = { track: 'Track', album: 'Album', artist: 'Artist', event: 'Show' };
 
 /** The Share page's title in the Index header. */
 export function sharePageTitle(): string {
@@ -42,7 +43,68 @@ export function sharePageTitle(): string {
 export const SharePage: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const req = useShareRequest();
   if (!req) return <p className="shm-hint shm-pad">Choose Share or Send on a track, album or artist.</p>;
+  if (req.target.type === 'event') return <ShareShow key={req.seq} target={req.target} focus={req.focus} onDone={onDone} />;
   return <ShareBody key={req.seq} target={req.target} focus={req.focus} onDone={onDone} />;
+};
+
+/** A show: send it to friends, or share its page on Yama. Music services have nothing to link to. */
+const ShareShow: React.FC<Props> = ({ target, focus, onDone }) => {
+  const social = useSocialMode();
+  const [copied, setCopied] = useState(false);
+  const url = `${window.location.origin}${livePath(target.eventId || '')}`;
+  const text = [target.title, target.when, target.album].filter(Boolean).join(' · ');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+  return (
+    <div className="shm" aria-label={`Share ${target.title}`}>
+      <div className="shm-head">
+        <CoverArt src={target.cover_url} alt="" size={44} type="artist" seed={target.title} rounded={6} />
+        <div className="shm-id">
+          <h2 className="shm-title">{target.title}</h2>
+          <div className="shm-sub">{[target.when, target.album].filter(Boolean).join(' · ')}</div>
+        </div>
+      </div>
+      <div className="shm-body">
+        <section className="shm-sec" aria-label="Send to friends">
+          <h3 className="shm-sec-title">Send to friends</h3>
+          {social.signedIn === true && !social.offline ? (
+            <SendToFriends subject={sendSubjectFor(target)} autoFocus={focus === 'friends'} />
+          ) : (
+            <p className="shm-hint">{social.signedIn ? 'Your social features are off. Turn them on in Settings › Privacy to send shows.' : 'Sign in to send this to friends on Yama.'}</p>
+          )}
+        </section>
+        <section className="shm-sec" aria-label="Share outside Yama">
+          <h3 className="shm-sec-title">Share outside Yama</h3>
+          <ul className="shm-links">
+            <li className="shm-link">
+              <span className="shm-link-name">Link</span>
+              <span className="shm-link-note">Opens this show in Yama</span>
+              <button type="button" className={`shm-icon-btn${copied ? ' is-done' : ''}`} onClick={() => void copy()} title="Copy link" aria-label="Copy link">
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            </li>
+          </ul>
+          <p className="shm-hint">Who’s going isn’t part of the link.</p>
+        </section>
+      </div>
+      <div className="shm-foot">
+        {typeof navigator !== 'undefined' && Boolean(navigator.share) && (
+          <button type="button" className="ix-settings-btn" onClick={() => void navigator.share({ title: target.title, text, url }).catch(() => {})}>
+            <Share2 size={12} /> More…
+          </button>
+        )}
+        <span className="shm-foot-gap" />
+        <button type="button" className="ix-settings-btn is-primary" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
 };
 
 const ShareBody: React.FC<Props> = ({ target, focus, onDone }) => {
@@ -85,7 +147,7 @@ const ShareBody: React.FC<Props> = ({ target, focus, onDone }) => {
     let isMounted = true;
     setIsResolving(true);
     resolveShareLinksApi({
-      type: target.type,
+      type: target.type as 'track' | 'album' | 'artist',
       title: target.title,
       artist: target.artist,
       album: target.album,

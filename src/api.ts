@@ -79,6 +79,8 @@ import {
   type BrowserReleaseDetail,
 } from './services/browserCatalog';
 import { newCrateArtUrl } from './services/crateArt';
+import { crateIdOf, isRootDestination, TRACK_NEEDS_CRATE } from './services/destinations';
+import type { AttendanceStatus, LiveAlerts, LiveAudience, LiveCoverage, LiveEvent, LivePlace, LivePrefs, MyAttendance } from './services/live';
 
 import { normalizeAlbumName, normalizeArtistName } from './utils';
 
@@ -861,6 +863,8 @@ export async function importUniversalRelease(
   createAlbumContainer = true,
   coverUrl?: string
 ): Promise<{ destNodeId: string; tree: LibraryNode[] }> {
+  // An album may sit at the library root; its loose tracks may not
+  if (!createAlbumContainer && isRootDestination(targetNodeId)) throw new Error(TRACK_NEEDS_CRATE);
   const serverData = await fetchLibraryJson<{ success: boolean; destNodeId: string; tree: LibraryNode[] }>(
     `${API_BASE}/releases/import`,
     {
@@ -894,8 +898,8 @@ export async function importUniversalRelease(
     );
   }
 
-  const parentId = targetNodeId && targetNodeId !== 'uncategorized' && targetNodeId !== 'root' ? targetNodeId : null;
-  let destNodeId = parentId || targetNodeId || '';
+  const parentId = crateIdOf(targetNodeId);
+  let destNodeId = parentId || '';
   const albumCover = coverUrl || release.cover_url || tracksToInsert[0]?.cover_url || '';
 
   if (createAlbumContainer) {
@@ -944,6 +948,9 @@ export async function importSingleTrack(data: {
   targetNodeId: string;
   createAlbumContainer?: boolean;
 }): Promise<{ success: boolean; track: any; destNodeId: string; tree: LibraryNode[] }> {
+  // Tracks always go into a crate, never the library root (the server refuses it too)
+  const parentId = crateIdOf(data.targetNodeId);
+  if (!parentId) throw new Error(TRACK_NEEDS_CRATE);
   const serverData = await fetchLibraryJson<{ success: boolean; track: any; destNodeId: string; tree: LibraryNode[] }>(
     `${API_BASE}/tracks/import-single`,
     {
@@ -954,11 +961,7 @@ export async function importSingleTrack(data: {
   );
   if (serverData?.success) return serverData;
 
-  const parentId =
-    data.targetNodeId && data.targetNodeId !== 'uncategorized' && data.targetNodeId !== 'root'
-      ? data.targetNodeId
-      : null;
-  let destNodeId = parentId || '';
+  let destNodeId = parentId;
 
   if (data.createAlbumContainer) {
     const albumName = data.album || 'Singles & Releases';
@@ -973,19 +976,6 @@ export async function importSingleTrack(data: {
         cover_url: data.coverUrl || '',
       });
       destNodeId = albumNode.id;
-    }
-  } else if (!destNodeId) {
-    const existingUncat = await clientFindChildNode(null, 'Folder', 'Uncategorized');
-    if (existingUncat) {
-      destNodeId = existingUncat.id;
-    } else {
-      const uncat = await createNode({
-        parent_id: null,
-        type: 'Folder',
-        name: 'Uncategorized',
-        cover_url: '',
-      });
-      destNodeId = uncat.id;
     }
   }
 
@@ -1014,7 +1004,7 @@ export async function importArtistContainer(
   targetNodeId: string,
   thumb?: string
 ): Promise<{ destNodeId: string; tree: LibraryNode[] }> {
-  const parentId = targetNodeId && targetNodeId !== 'uncategorized' && targetNodeId !== 'root' ? targetNodeId : null;
+  const parentId = crateIdOf(targetNodeId);
   const node = await createNode({
     parent_id: parentId,
     type: 'Artist',
@@ -2398,12 +2388,12 @@ export function fetchTastePeople(limit = 30): Promise<{ people: TastePerson[]; c
 
 export interface ActivityItem {
   id: string;
-  kind: 'rated' | 'standout' | 'crate' | 'note' | 'follow';
+  kind: 'rated' | 'standout' | 'crate' | 'note' | 'follow' | 'show';
   createdAt: string;
   self: boolean;
   actor: { username: string; displayName: string; avatarUrl: string };
   subject: {
-    type: 'album' | 'artist' | 'track' | 'crate' | 'user';
+    type: 'album' | 'artist' | 'track' | 'crate' | 'user' | 'event';
     id: string;
     name: string;
     artist: string;
@@ -2416,7 +2406,10 @@ export interface ActivityItem {
   };
   target?: { username: string; displayName: string; avatarUrl: string };
   context?: { yourRating: number | null; youStandout: boolean };
-  /** Ratings and Standouts: reactions on it. */
+  /** Shows (Live): the show as it is now, and what they said about it. */
+  event?: LiveEvent;
+  attending?: AttendanceStatus;
+  /** Ratings, Standouts and shows: reactions on it. */
   reactions?: import('./services/socialEverywhere').ReactionSummary;
 }
 
@@ -2517,7 +2510,7 @@ export function fetchPageSocial(scope: PageSocialScope): Promise<PageSocialData>
 /** Reacts to someone's rating or Standout; `reaction: null` takes it back. */
 export function setReaction(input: {
   owner: string;
-  subjectType: 'album' | 'artist' | 'track';
+  subjectType: import('./services/socialEverywhere').SocialSubjectType;
   subjectId: string;
   reaction: import('./services/socialEverywhere').ReactionKey | null;
 }): Promise<{ reactions: import('./services/socialEverywhere').ReactionSummary }> {
@@ -2529,7 +2522,12 @@ export function setReaction(input: {
 }
 
 export interface SendSubject {
-  type: 'album' | 'artist' | 'track';
+  type: 'album' | 'artist' | 'track' | 'event';
+  /** Shows: which one (the server fills in the rest), and its date and time at the venue. */
+  eventId?: string;
+  date?: string;
+  time?: string | null;
+  status?: import('./services/live').LiveStatus;
   name: string;
   artist: string;
   album: string;
@@ -2593,4 +2591,130 @@ export function saveSocialOffline(offline: boolean): Promise<{ offline: boolean 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ offline }),
   });
+}
+
+// ---- Live: concerts and festivals (server/live/). Server only: signed out you can look, marking needs an account ----
+
+const liveQuery = (params: Record<string, string | number | boolean | null | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '' && v !== false) p.set(k, v === true ? '1' : String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+const viewerZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+
+/** Where to look: a place from the list, or a position already rounded to about 5 km (roundPosition). */
+export interface LiveWhere {
+  place?: number;
+  near?: { lat: number; lng: number };
+}
+const whereParams = (w?: LiveWhere) => (w?.place ? { place: w.place } : w?.near ? { near: `${w.near.lat},${w.near.lng}` } : {});
+
+export interface LiveResults {
+  events: LiveEvent[];
+  total: number;
+  next: number | null;
+  genres: string[];
+}
+export interface LiveHome {
+  available: boolean;
+  prefs: LivePrefs;
+  place: LivePlace | null;
+  nearby: LiveResults | null;
+  forYou: LiveEvent[];
+  elsewhere: LiveEvent[];
+  friends: LiveEvent[];
+  mine: LiveEvent[];
+  /** Shows you said you'd go to that have been: were you there? */
+  ask: LiveEvent[];
+  coverage: LiveCoverage;
+}
+export interface LiveSearchParams extends LiveWhere {
+  q?: string;
+  radius?: number;
+  when?: string;
+  from?: string;
+  to?: string;
+  artist?: string;
+  mbid?: string;
+  venue?: string;
+  kind?: string;
+  genre?: string;
+  library?: boolean;
+  friends?: boolean;
+  onsale?: boolean;
+  free?: boolean;
+  sort?: string;
+  offset?: number;
+}
+
+export function fetchLiveHome(where?: LiveWhere, radius?: number): Promise<LiveHome> {
+  return socialRequest(`${API_BASE}/live${liveQuery({ ...whereParams(where), radius, tz: viewerZone() })}`);
+}
+export function searchLive({ place, near, ...rest }: LiveSearchParams): Promise<LiveResults & { available: boolean; coverage: LiveCoverage }> {
+  return socialRequest(`${API_BASE}/live/events${liveQuery({ ...rest, ...whereParams({ place, near }), tz: viewerZone() })}`);
+}
+export interface LiveSuggestions {
+  places: LivePlace[];
+  artists: { name: string; mbid: string; shows: number; inLibrary: boolean }[];
+  venues: { id: string; name: string; city: string; shows: number }[];
+  festivals: { id: string; name: string; date: string; city: string }[];
+}
+export function suggestLive(q: string): Promise<LiveSuggestions> {
+  return socialRequest(`${API_BASE}/live/suggest${liveQuery({ q })}`);
+}
+/** The town a rounded position is in. */
+export function fetchLivePlace(near: { lat: number; lng: number }): Promise<{ place: LivePlace }> {
+  return socialRequest(`${API_BASE}/live/place${liveQuery(whereParams({ near }))}`);
+}
+export interface LiveEventPageData {
+  event: LiveEvent;
+  /** Other shows by the same headliner. */
+  more: LiveEvent[];
+  reactions: Record<string, import('./services/socialEverywhere').ReactionSummary>;
+}
+export function fetchLiveEvent(id: string, where?: LiveWhere): Promise<LiveEventPageData> {
+  return socialRequest(`${API_BASE}/live/events/${encodeURIComponent(id)}${liveQuery(whereParams(where))}`);
+}
+export interface AttendancePatch {
+  /** null: no longer marked. */
+  status?: AttendanceStatus | null;
+  audience?: LiveAudience | null;
+  company?: boolean;
+  rating?: number | null;
+  note?: string;
+}
+/** Marks a show for the signed-in account. Throws when it isn't saved. */
+export function saveAttendance(id: string, patch: AttendancePatch): Promise<{ mine: MyAttendance | null; event: LiveEvent | null }> {
+  return socialRequest(`${API_BASE}/live/events/${encodeURIComponent(id)}/attendance`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}
+export interface ArtistShowsData {
+  events: LiveEvent[];
+  total: number;
+  coverage: LiveCoverage;
+}
+export function fetchArtistShows(name: string, mbid = '', where?: LiveWhere, limit = 6): Promise<ArtistShowsData> {
+  return socialRequest(`${API_BASE}/live/artist${liveQuery({ name, mbid, limit, ...whereParams(where) })}`);
+}
+export interface MarkedShow {
+  event: LiveEvent;
+  status: AttendanceStatus;
+  company: boolean;
+}
+export function fetchMyShows(): Promise<{ upcoming: MarkedShow[]; past: MarkedShow[] }> {
+  return socialRequest(`${API_BASE}/live/mine`);
+}
+/** Someone's shows, as far as they let you see. */
+export function fetchPersonShows(username: string): Promise<{ upcoming: MarkedShow[]; past: MarkedShow[] }> {
+  return socialRequest(`${API_BASE}/live/people/${encodeURIComponent(username)}`);
+}
+export function fetchLivePrefs(): Promise<{ prefs: LivePrefs }> {
+  return socialRequest(`${API_BASE}/live/prefs`);
+}
+export function saveLivePrefs(patch: { homeId?: number | null; radiusKm?: number; units?: 'km' | 'mi'; alerts?: Partial<LiveAlerts> }): Promise<{ prefs: LivePrefs }> {
+  return socialRequest(`${API_BASE}/live/prefs`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
 }

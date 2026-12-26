@@ -67,7 +67,7 @@ export function visibilityFor(ownerId: string, viewerId: string | null, db: Data
   const settings = getPrivacy(ownerId);
   // Offline accounts are seen by no one but themselves
   if (ownerId !== viewerId && isOffline(ownerId)) {
-    return { settings, profile: false, crates: false, ratings: false, notes: false, history: false, activity: false };
+    return { settings, profile: false, crates: false, ratings: false, notes: false, history: false, activity: false, shows: false };
   }
   // An offline viewer sees others the way a signed-out visitor does
   const rel = relationBetween(viewerId && isOffline(viewerId) && viewerId !== ownerId ? null : viewerId, ownerId, db);
@@ -82,6 +82,7 @@ export function visibilityFor(ownerId: string, viewerId: string | null, db: Data
     notes: profile && can('notes'),
     history: profile && can('history'),
     activity: profile && can('activity'),
+    shows: profile && can('shows'),
   };
 }
 

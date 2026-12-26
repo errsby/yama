@@ -29,6 +29,10 @@ import {
   type RatingQuery,
 } from './activity';
 import { matchKey, primaryArtistKey, usableId } from '../src/services/matchKeys';
+import { isEventId, liveTitle, type LiveStatus } from '../src/services/live';
+import { attendanceOf, canSeeShow } from './live/attendance';
+import { eventsById } from './live/query';
+import { liveReady } from './live/store';
 import { normalizeUsername } from '../src/services/usernames';
 import {
   EMPTY_REACTIONS,
@@ -185,10 +189,16 @@ export function reactionSummaries(viewerId: string, targets: ReactionTarget[], d
   return out;
 }
 
-/** The owner's row a reaction points at, if it's a rating or Standout the viewer may see. */
+/** The owner's row a reaction points at, if it's a rating, Standout or marked show the viewer may see. */
 function reactableItem(viewerId: string, ownerId: string, type: SocialSubjectType, id: string, db: Database): { name: string; artist: string } | null {
   if (ownerId === viewerId) return null;
   if (isBlockedEitherWay(viewerId, ownerId, db)) return null;
+  if (type === 'event') {
+    if (!liveReady(db)) return null;
+    const mark = attendanceOf(ownerId, id, db);
+    const event = mark && canSeeShow(ownerId, viewerId, mark.audience, db) ? eventsById([id], null, db).get(id) : undefined;
+    return event ? { name: liveTitle(event), artist: '' } : null;
+  }
   if (!visibilityFor(ownerId, viewerId, db).ratings) return null;
   if (type === 'track') {
     const t = db
@@ -251,12 +261,13 @@ export function setReaction(
   return reactionSummaries(viewerId, [{ ownerId, type, id }], db).get(targetKey({ ownerId, type, id })) ?? EMPTY_REACTIONS;
 }
 
-/** Reactions for the Activity feed's ratings and Standouts. */
+const REACTABLE = new Set(['rated', 'standout', 'show']);
+/** Reactions for the Activity feed's ratings, Standouts and shows. */
 export function withFeedReactions(viewerId: string, feed: { items: FeedItem[]; next: string | null }, db: Database = defaultDb) {
   const owners = new Map<string, string>();
   const targets: ReactionTarget[] = [];
   for (const it of feed.items) {
-    if ((it.kind !== 'rated' && it.kind !== 'standout') || !it.subject.exists || !isSocialSubjectType(it.subject.type)) continue;
+    if (!REACTABLE.has(it.kind) || !it.subject.exists || !isSocialSubjectType(it.subject.type)) continue;
     let ownerId = owners.get(it.actor.username);
     if (ownerId === undefined) {
       const row = db.query('SELECT id FROM users WHERE username = ?').get(it.actor.username) as { id: string } | null;
@@ -270,7 +281,7 @@ export function withFeedReactions(viewerId: string, feed: { items: FeedItem[]; n
     ...feed,
     items: feed.items.map(it => {
       const ownerId = owners.get(it.actor.username);
-      if (!ownerId || (it.kind !== 'rated' && it.kind !== 'standout') || !isSocialSubjectType(it.subject.type)) return it;
+      if (!ownerId || !REACTABLE.has(it.kind) || !isSocialSubjectType(it.subject.type)) return it;
       return { ...it, reactions: sums.get(targetKey({ ownerId, type: it.subject.type, id: it.subject.id })) ?? EMPTY_REACTIONS };
     }),
   };
@@ -835,6 +846,11 @@ export interface SendSubject {
   cover: string;
   isrc: string;
   mbid: string;
+  /** Shows: which one, and its date at the venue. `album` holds the venue and town. */
+  eventId?: string;
+  date?: string;
+  time?: string | null;
+  status?: LiveStatus;
 }
 
 const safeCover = (v: unknown) => {
@@ -842,10 +858,26 @@ const safeCover = (v: unknown) => {
   return /^https:\/\/[^\s"'<>]+$/i.test(s) ? s : '';
 };
 
-export function normalizeSendSubject(raw: unknown): SendSubject | null {
+/** A show as it is now, for the Inbox: the sender only says which one. */
+function eventSubject(id: unknown, db: Database): SendSubject | null {
+  if (!isEventId(id) || !liveReady(db)) return null;
+  const e = eventsById([id], null, db).get(id);
+  if (!e) return null;
+  const venue = [e.venue?.name, e.venue?.city].filter(Boolean).join(', ');
+  return { type: 'event', name: liveTitle(e), artist: '', album: venue, cover: safeCover(e.image), isrc: '', mbid: '', eventId: e.id, date: e.date, time: e.time, status: e.status };
+}
+
+export function normalizeSendSubject(raw: unknown, db: Database = defaultDb): SendSubject | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (!isSocialSubjectType(r.type)) return null;
+  if (r.type === 'event') {
+    // Dropped from the listings since it was sent: what was sent still shows
+    const kept = typeof r.date === 'string' && isEventId(r.eventId) ? { eventId: r.eventId, date: r.date.slice(0, 10) } : null;
+    const now = eventSubject(r.eventId, db);
+    if (now || !kept) return now;
+    return { type: 'event', name: str(r.name, 200), artist: '', album: str(r.album, 200), cover: '', isrc: '', mbid: '', ...kept };
+  }
   const name = str(r.name, 200).trim();
   if (!name) return null;
   return {
@@ -868,7 +900,8 @@ export function sendMusic(
   if (!signedIn(senderId)) throw new AccountError('Sign in to send music', 401);
   if (isOffline(senderId)) throw new AccountError('Your account is offline. Turn social features on to send music', 403);
   if (!canUse(senderId, 'sendMusic', db)) throw new AccountError('Sending music isn’t open to your account yet', 403);
-  const subject = normalizeSendSubject(input.subject);
+  const asked = (input.subject && typeof input.subject === 'object' ? input.subject : {}) as Record<string, unknown>;
+  const subject = asked.type === 'event' ? eventSubject(asked.eventId, db) : normalizeSendSubject(input.subject, db);
   if (!subject) throw new AccountError('Nothing to send');
   const to = [...new Set((Array.isArray(input.to) ? input.to : []).map(u => normalizeUsername(str(u, 64))).filter(Boolean))];
   if (to.length === 0) throw new AccountError('Choose who to send it to');
@@ -893,7 +926,7 @@ export function sendMusic(
       note
     );
     createNotification(
-      { userId: row.id, kind: 'send', actorId: senderId, subjectType: 'send', subjectId: id, data: { name: subject.name, artist: subject.artist, type: subject.type }, collapse: false },
+      { userId: row.id, kind: 'send', actorId: senderId, subjectType: 'send', subjectId: id, data: { name: subject.name, artist: subject.artist, type: subject.type, ...(subject.eventId ? { eventId: subject.eventId } : {}) }, collapse: false },
       db
     );
     sent.push(username);
@@ -948,7 +981,7 @@ export function inbox(
     try {
       data = JSON.parse(r.data || '{}');
     } catch {}
-    const subject = normalizeSendSubject(data);
+    const subject = normalizeSendSubject(data, db);
     if (!subject) continue;
     items.push({
       id: r.id,

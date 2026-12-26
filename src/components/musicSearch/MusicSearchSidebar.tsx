@@ -42,6 +42,7 @@ import {
   isVinylAlbum,
   moveIndex,
   pushRecent,
+  isRootDestination,
   ROOT_DEST_ID,
   selectableItems,
   type FilterCategory,
@@ -131,6 +132,8 @@ export const MusicSearchSidebar: React.FC<MusicSearchSidebarProps> = ({
 
   // Adding
   const [targetNodeId, setTargetNodeId] = useState<string>('');
+  /** A track added while aimed at the library root: it waits for a crate to be picked, then goes in there */
+  const [pendingTrack, setPendingTrack] = useState<UnifiedTrackSummary | null>(null);
   const [destOpen, setDestOpen] = useState(false);
   const [importingKey, setImportingKey] = useState<string | null>(null);
   const [addedTracks, setAddedTracks] = useState<Set<string | number>>(new Set());
@@ -293,6 +296,7 @@ export const MusicSearchSidebar: React.FC<MusicSearchSidebarProps> = ({
       setIsClosing(false);
       setTargetNodeId(initialTargetNodeId || currentNode?.id || allTreeNodes?.[0]?.id || allContainers[0]?.id || ROOT_DEST_ID);
       setDestOpen(false);
+      setPendingTrack(null);
       setQuery(initialQuery || '');
       setArtistResults([]);
       setAlbumResults([]);
@@ -487,10 +491,20 @@ export const MusicSearchSidebar: React.FC<MusicSearchSidebarProps> = ({
 
   const canPreview = (t: UnifiedTrackSummary) => !disableMusicPreviews && Boolean(t.preview);
 
-  const handleAddTrack = async (track: UnifiedTrackSummary) => {
-    if (!targetNodeId || !track || addedTracks.has(track.id)) return;
-    const dest = targetNodeId;
-    const where = destName;
+  const handleAddTrack = async (track: UnifiedTrackSummary, into: string = targetNodeId) => {
+    if (!into || !track || addedTracks.has(track.id)) return;
+    // Tracks always go into a crate, never the library root: ask which, then add it there
+    if (isRootDestination(into)) {
+      if (destinations.length < 2) {
+        setError('Make a crate first. Tracks can’t be added straight to the library root.');
+        return;
+      }
+      setPendingTrack(track);
+      setDestOpen(true);
+      return;
+    }
+    const dest = into;
+    const where = destinationName(dest, destinations);
     setImportingKey(`track-${track.id}`);
     setError(null);
     try {
@@ -761,16 +775,21 @@ export const MusicSearchSidebar: React.FC<MusicSearchSidebarProps> = ({
                 )}
               </label>
               <DestinationPicker
-                destinations={destinations}
+                destinations={pendingTrack ? destinations.filter(d => !isRootDestination(d.id)) : destinations}
+                heading={pendingTrack ? `Choose a crate for “${pendingTrack.title}”` : undefined}
                 value={targetNodeId}
                 valueName={destName}
                 recentIds={recentDests}
                 open={destOpen}
                 onOpenChange={open => {
                   setDestOpen(open);
+                  if (!open) setPendingTrack(null);
                   if (!open) window.setTimeout(() => inputRef.current?.focus(), 0);
                 }}
-                onChange={id => setTargetNodeId(id)}
+                onChange={id => {
+                  setTargetNodeId(id);
+                  if (pendingTrack) void handleAddTrack(pendingTrack, id);
+                }}
               />
               {hasQuery && (
                 <nav className="ms-tabs" aria-label="Filter results">

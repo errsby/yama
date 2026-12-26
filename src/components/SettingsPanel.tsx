@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { PrivacySettingsSections } from './SocialSafety';
 import { AlertCircle, CheckCircle2, Download, RefreshCw, Unlink } from 'lucide-react';
 import type { DeezerSession, RateScale } from '../types';
@@ -23,6 +23,8 @@ export interface AppCustomSettings {
   rateShowCriteria: boolean;
   rateAutoShowColumns: boolean;
 }
+
+const LiveSettingsSection = lazy(() => import('./live/LiveSections').then(m => ({ default: m.LiveSettingsSection })));
 
 interface SyncResult {
   success: boolean;
@@ -192,7 +194,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       )}
       {section === 'accounts' && <PlaybackEntryRow />}
 
-      {section === 'privacy' && <PrivacySettingsSections />}
+      {section === 'privacy' && (
+        <>
+          <PrivacySettingsSections />
+          <Suspense fallback={null}>
+            <LiveSettingsSection />
+          </Suspense>
+        </>
+      )}
 
       {section === 'interface' && (
         <PageSection title="Interface">

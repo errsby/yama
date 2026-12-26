@@ -26,6 +26,8 @@ import { openShareModal, type ShareTarget } from '../../services/shareStore';
 import { CoverArt } from '../CoverArt';
 import { PageRow, PageSection, PageSwitch } from '../PageShell';
 import { confirmDialog } from '../AppDialog';
+import { LIVE_STATUS_TEXT, liveWhenText } from '../../services/live';
+import { openLiveEvent } from '../live/liveStore';
 import { addMusic, openMusic, openProfileAt, playMusic } from './profileNav';
 import { setSocialOffline, setSocialOnPages, useSocialMode } from './socialMode';
 import { SocialSignInHint } from './SocialPieces';
@@ -33,13 +35,16 @@ import './social.css';
 
 const NOTIFICATIONS_CHANGED_EVENT = 'yama:notifications-changed';
 const who = (p: SocialPerson) => p.displayName || `@${p.username}`;
-const kindLabel = (t: SendSubject['type']) => (t === 'album' ? 'Album' : t === 'artist' ? 'Artist' : 'Track');
+const openSubject = (s: SendSubject) => (s.type === 'event' ? s.eventId && openLiveEvent(s.eventId) : openMusic(refOf(s)));
+/** "Fri 12 Mar · 20:00 · The Hall, Leeds", and what happened to it since. */
+const showLine = (s: SendSubject) => [s.date ? liveWhenText({ date: s.date, time: s.time ?? null, endDate: null }) : '', s.album, s.status ? LIVE_STATUS_TEXT[s.status] : ''].filter(Boolean).join(' · ');
 
 // ------------------------------------------------------------------ Send to friends (inside the Share window)
 
 /** A track, album or artist as the Share window knows it. */
 export const shareTargetFor = (s: SendSubject): ShareTarget => ({
   type: s.type,
+  ...(s.type === 'event' ? { eventId: s.eventId, when: s.date ? liveWhenText({ date: s.date, time: s.time ?? null, endDate: null }) : '' } : {}),
   title: s.name,
   artist: s.type === 'artist' ? s.name : s.artist || undefined,
   album: s.album || undefined,
@@ -57,6 +62,7 @@ export const sendSubjectFor = (t: ShareTarget): SendSubject => ({
   cover: t.cover_url || '',
   ...(t.isrc ? { isrc: t.isrc } : {}),
   ...(t.mb ? { mbid: t.mb } : {}),
+  ...(t.eventId ? { eventId: t.eventId } : {}),
 });
 
 /** "Send to…": opens the Share window on its "Send to friends" part. */
@@ -237,7 +243,7 @@ const ago = (raw: string) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-const refOf = (s: SendSubject) => ({ type: s.type, name: s.name, artist: s.artist, album: s.album, cover: s.cover, isrc: s.isrc, mbid: s.mbid });
+const refOf = (s: SendSubject) => ({ type: s.type === 'event' ? ('artist' as const) : s.type, name: s.name, artist: s.artist, album: s.album, cover: s.cover, isrc: s.isrc, mbid: s.mbid });
 
 /** Index › Social › Inbox: music people sent you. */
 export const InboxPage: React.FC = () => {
@@ -299,7 +305,7 @@ export const InboxPage: React.FC = () => {
       ) : data.items.length === 0 ? (
         <div className="sx-inbox-empty">
           <InboxIcon size={22} />
-          <p>{show === 'open' ? 'Nothing new. When a friend sends you a track, album or artist, it lands here.' : 'Nothing sent to you yet.'}</p>
+          <p>{show === 'open' ? 'Nothing new. When a friend sends you music or a show, it lands here.' : 'Nothing sent to you yet.'}</p>
         </div>
       ) : (
         <ul className="sx-inbox-list">
@@ -307,19 +313,20 @@ export const InboxPage: React.FC = () => {
             const s = item.subject;
             return (
               <li key={item.id} className={`sx-inbox-item${item.done ? ' is-done' : ''}`}>
-                <button type="button" className="sx-inbox-art" title={`Open ${s.name}`} onClick={() => openMusic(refOf(s))}>
-                  <CoverArt src={s.cover || null} alt="" size={56} type={s.type === 'artist' ? 'artist' : 'album'} seed={s.album || s.name} rounded={s.type === 'artist' ? 'full' : 6} />
+                <button type="button" className="sx-inbox-art" title={`Open ${s.name}`} onClick={() => openSubject(s)}>
+                  <CoverArt src={s.cover || null} alt="" size={56} type={s.type === 'artist' || s.type === 'event' ? 'artist' : 'album'} seed={s.album || s.name} rounded={s.type === 'artist' ? 'full' : 6} />
                 </button>
                 <div className="sx-inbox-body">
                   <button type="button" className="sx-inbox-from" onClick={() => openProfileAt(item.from.username)}>
                     <CoverArt src={item.from.avatarUrl || null} alt="" size={16} type="artist" seed={item.from.username} rounded="full" />
-                    <b>{who(item.from)}</b> sent you {s.type === 'artist' ? 'an artist' : `a${s.type === 'album' ? 'n album' : ' track'}`}
+                    <b>{who(item.from)}</b> sent you {s.type === 'event' ? 'a show' : s.type === 'artist' ? 'an artist' : `a${s.type === 'album' ? 'n album' : ' track'}`}
                     <span className="sx-inbox-time mono">{ago(item.createdAt)}</span>
                   </button>
-                  <button type="button" className="sx-inbox-name" onClick={() => openMusic(refOf(s))}>
+                  <button type="button" className="sx-inbox-name" onClick={() => openSubject(s)}>
                     {s.name}
                     {s.type !== 'artist' && s.artist && <span className="sx-inbox-artist"> · {s.artist}</span>}
                   </button>
+                  {s.type === 'event' && <span className="sx-inbox-artist">{showLine(s)}</span>}
                   {item.note && <p className="sx-inbox-note">“{item.note}”</p>}
                 <div className="sx-inbox-actions">
                   {s.type === 'track' && (
@@ -332,7 +339,7 @@ export const InboxPage: React.FC = () => {
                       <Plus size={14} />
                     </button>
                   ) : (
-                    <button type="button" className="sx-act is-text" onClick={() => openMusic(refOf(s))}>
+                    <button type="button" className="sx-act is-text" onClick={() => openSubject(s)}>
                       Open
                     </button>
                   )}

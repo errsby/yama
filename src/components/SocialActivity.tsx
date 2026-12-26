@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Flame, FolderPlus, PenLine, Star, UserPlus } from 'lucide-react';
+import { ChevronRight, Flame, FolderPlus, PenLine, Star, Ticket, UserPlus } from 'lucide-react';
 import type { RateScale } from '../types';
 import { formatRatingShort } from '../ratingUtils';
 import {
@@ -15,6 +15,8 @@ import { CoverArt } from './CoverArt';
 import { subjectArtNeed } from '../services/artHeal';
 import { ReactionBar } from './social/SocialPieces';
 import { onViewerChange } from '../services/viewerCaches';
+import { LIVE_STATUS_TEXT, liveDateText } from '../services/live';
+import { openLiveEvent } from './live/liveStore';
 import './SocialActivity.css';
 
 /**
@@ -250,10 +252,12 @@ function digestSummary(items: ActivityItem[]): string {
   const crates = n('crate');
   const notes = n('note');
   const follows = n('follow');
+  const shows = n('show');
   if (rated) parts.push(`rated ${rated}`);
   if (picks) parts.push(`${picks} Standout${picks === 1 ? '' : 's'}`);
   if (crates) parts.push(crates === 1 ? 'new crate' : `${crates} new crates`);
   if (notes) parts.push(notes === 1 ? 'a note' : `${notes} notes`);
+  if (shows) parts.push(shows === 1 ? 'a show' : `${shows} shows`);
   if (follows) parts.push(follows === 1 ? 'followed 1' : `followed ${follows}`);
   return parts.join(' · ');
 }
@@ -264,14 +268,15 @@ const KIND_ICON: Record<ActivityItem['kind'], React.ReactNode> = {
   crate: <FolderPlus size={11} />,
   note: <PenLine size={11} />,
   follow: <UserPlus size={11} />,
+  show: <Ticket size={11} />,
 };
 
 const FeedLine: React.FC<{ item: ActivityItem; scale: RateScale }> = ({ item, scale }) => {
   const s = item.subject;
   const verb =
-    item.kind === 'rated' ? 'rated' : item.kind === 'standout' ? 'Standout' : item.kind === 'crate' ? 'new crate' : item.kind === 'note' ? 'wrote on' : 'followed';
+    item.kind === 'rated' ? 'rated' : item.kind === 'standout' ? 'Standout' : item.kind === 'crate' ? 'new crate' : item.kind === 'note' ? 'wrote on' : item.kind === 'show' ? (item.attending === 'going' ? 'going to' : item.attending === 'went' ? 'was at' : 'interested in') : 'followed';
   const name = item.kind === 'follow' ? `@${item.target?.username ?? ''}` : s.name || 'Untitled';
-  const sub = item.kind === 'follow' ? '' : s.type === 'track' ? s.artist : s.type === 'album' ? s.artist : '';
+  const sub = item.kind === 'follow' ? '' : s.type === 'track' ? s.artist : s.type === 'album' ? s.artist : item.event ? [liveDateText(item.event.date), item.event.venue?.name, LIVE_STATUS_TEXT[item.event.status]].filter(Boolean).join(' · ') : '';
   const chips: string[] = [];
   if (item.context) {
     if (item.kind === 'standout' && item.context.youStandout) chips.push('you both Standout');
@@ -283,8 +288,8 @@ const FeedLine: React.FC<{ item: ActivityItem; scale: RateScale }> = ({ item, sc
       <button
         type="button"
         className="af-line-btn"
-        title={item.kind === 'follow' ? `Open @${item.target?.username}` : `Open @${item.actor.username}`}
-        onClick={() => openProfile(item.kind === 'follow' && item.target ? item.target.username : item.actor.username)}
+        title={item.event ? `Open ${s.name}` : item.kind === 'follow' ? `Open @${item.target?.username}` : `Open @${item.actor.username}`}
+        onClick={() => item.event ? openLiveEvent(item.event.id) : openProfile(item.kind === 'follow' && item.target ? item.target.username : item.actor.username)}
       >
         <span className={`af-kind is-${item.kind}`} aria-hidden="true">
           {KIND_ICON[item.kind]}
@@ -296,10 +301,10 @@ const FeedLine: React.FC<{ item: ActivityItem; scale: RateScale }> = ({ item, sc
             src={s.cover || null}
             alt=""
             size={18}
-            type={s.type === 'crate' ? 'folder' : s.type === 'artist' ? 'artist' : 'album'}
+            type={s.type === 'crate' ? 'folder' : s.type === 'artist' || s.type === 'event' ? 'artist' : 'album'}
             seed={s.name}
             rounded={s.type === 'artist' ? 'full' : 3}
-            heal={subjectArtNeed(s)}
+            heal={s.type === 'event' ? null : subjectArtNeed(s)}
           />
         )}
         <span className="af-verb">{verb}</span>
@@ -317,7 +322,7 @@ const FeedLine: React.FC<{ item: ActivityItem; scale: RateScale }> = ({ item, sc
           ))}
         </div>
       )}
-      {(item.kind === 'rated' || item.kind === 'standout') && s.exists && (s.type === 'album' || s.type === 'artist' || s.type === 'track') && item.reactions && (
+      {(item.kind === 'rated' || item.kind === 'standout' || item.kind === 'show') && s.exists && (s.type === 'album' || s.type === 'artist' || s.type === 'track' || s.type === 'event') && item.reactions && (
         <ReactionBar className="act-react" owner={item.actor.username} target={{ type: s.type, id: s.id }} summary={item.reactions} self={item.self} />
       )}
     </li>
@@ -354,7 +359,7 @@ const DigestBlock: React.FC<{ digest: Digest; scale: RateScale; defaultOpen: boo
           {!shown && covers.length > 0 && (
             <span className="af-covers" aria-hidden="true">
               {covers.map(c => (
-                <CoverArt key={c.id} src={c.subject.cover || null} alt="" size={16} type="album" seed={c.subject.name} rounded={2} heal={subjectArtNeed(c.subject)} />
+                <CoverArt key={c.id} src={c.subject.cover || null} alt="" size={16} type="album" seed={c.subject.name} rounded={2} heal={c.subject.type === 'event' ? null : subjectArtNeed(c.subject)} />
               ))}
             </span>
           )}

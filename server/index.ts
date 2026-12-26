@@ -79,6 +79,7 @@ import { deduplicateAlbumNode, syncAlbumTracklist } from './albumSync';
 import { planRecentlyPlayedMerge } from './recentlyPlayed';
 import { resolveShareLinks } from './shareResolve';
 import { parseCrateArtId, renderCrateArtSvg } from '../src/services/crateArt';
+import { crateIdOf, isRootDestination, TRACK_NEEDS_CRATE } from '../src/services/destinations';
 import { normalizePagePicks } from '../src/services/pagePicks';
 import {
   applyArtistProfileOverride,
@@ -118,6 +119,8 @@ import { handlePlaybackRoute } from './playbackRoutes';
 import { usage as healUsage } from './heal/limits';
 import { countAttempt } from './accounts';
 import { getArtistPulse } from './artistPulse';
+import { exportLive, handleLiveRoute, startLive } from './live';
+import { AccountError } from './accounts';
 import { killActiveCatalogJob } from './catalogJobRunner';
 import { nodeBeforeEdit, recordCrateCreated, recordNodeEdit, recordTrackEdit } from './activity';
 import { startCuratorServer } from './curator';
@@ -432,6 +435,17 @@ const server = Bun.serve({
         return errorJson('Authentication required', 401);
       }
 
+      // Live: concerts, who is going, the saved place (server/live/)
+      if (path === '/api/live' || path.startsWith('/api/live/')) {
+        try {
+          const out = await handleLiveRoute({ req, url, path, method, user: requestUser, ip: clientIp(req, server.requestIP(req)?.address) });
+          if (out !== undefined) return json(out);
+        } catch (err) {
+          if (err instanceof AccountError) return errorJson(err.message, err.status);
+          throw err;
+        }
+      }
+
       const userId = requestUser?.userId || DEFAULT_USER_ID;
       const isRecentlyPlayedNode = (nodeId: string): boolean => {
         if (!nodeId) return false;
@@ -542,6 +556,7 @@ const server = Bun.serve({
         if (isRecentlyPlayedNode(nodeId)) {
           return errorJson('Cannot manually add tracks to Recently Played', 403);
         }
+        if (isRootDestination(nodeId)) return errorJson(TRACK_NEEDS_CRATE);
         const body = await req.json();
         const track = createTrack({
           node_id: nodeId,
@@ -626,6 +641,7 @@ const server = Bun.serve({
         if (isRecentlyPlayedNode(body.targetNodeId)) {
           return errorJson('Cannot move tracks into Recently Played', 403);
         }
+        if (isRootDestination(body.targetNodeId)) return errorJson(TRACK_NEEDS_CRATE);
         const safeIds = body.ids.filter((id: number) => {
           const tr = getTrackById(id, userId);
           return tr && !isRecentlyPlayedNode(tr.node_id);
@@ -1013,9 +1029,7 @@ const server = Bun.serve({
           return errorJson('Missing artist name');
         }
 
-        const parentId = (targetNodeId && targetNodeId !== 'uncategorized' && targetNodeId !== 'root')
-          ? targetNodeId
-          : null;
+        const parentId = crateIdOf(targetNodeId);
 
         const artistOv = findArtistOverride(name.trim());
         const newArtistNode = createNode({
@@ -1262,11 +1276,11 @@ const server = Bun.serve({
           return errorJson('Missing track title');
         }
 
-        const parentId = (targetNodeId && targetNodeId !== 'uncategorized' && targetNodeId !== 'root')
-          ? targetNodeId
-          : null;
+        // A track always goes into a crate, never the library root (with or without an album container)
+        const parentId = crateIdOf(targetNodeId);
+        if (!parentId) return errorJson(TRACK_NEEDS_CRATE);
 
-        let destNodeId = parentId;
+        let destNodeId: string = parentId;
 
         const patchedTrack = applyTrackObjectOverride({
           title,
@@ -1287,9 +1301,7 @@ const server = Bun.serve({
 
         if (createAlbumContainer) {
           const albumName = albOv?.title || patchedTrack.album || 'Singles & Releases';
-          const existingAlbum = parentId
-            ? (db.query('SELECT id FROM nodes WHERE parent_id = ? AND user_id = ? AND type = "Album" AND LOWER(name) = LOWER(?) AND deleted_at IS NULL').get(parentId, userId, albumName) as any)
-            : (db.query('SELECT id FROM nodes WHERE parent_id IS NULL AND user_id = ? AND type = "Album" AND LOWER(name) = LOWER(?) AND deleted_at IS NULL').get(userId, albumName) as any);
+          const existingAlbum = db.query('SELECT id FROM nodes WHERE parent_id = ? AND user_id = ? AND type = "Album" AND LOWER(name) = LOWER(?) AND deleted_at IS NULL').get(parentId, userId, albumName) as any;
 
           if (existingAlbum) {
             destNodeId = existingAlbum.id;
@@ -1302,12 +1314,6 @@ const server = Bun.serve({
             }, userId);
             destNodeId = newAlbum.id;
           }
-        } else if (!destNodeId) {
-          let uncat = db.query('SELECT id FROM nodes WHERE parent_id IS NULL AND user_id = ? AND LOWER(name) = "uncategorized" AND deleted_at IS NULL').get(userId) as any;
-          if (!uncat) {
-            uncat = createNode({ parent_id: null, type: 'Folder', name: 'Uncategorized', cover_url: '' }, userId);
-          }
-          destNodeId = uncat.id;
         }
 
         const newTrack = createTrack({
@@ -1888,9 +1894,9 @@ const server = Bun.serve({
           return errorJson('Missing source or releaseId');
         }
 
-        const parentId = (targetNodeId && targetNodeId !== 'uncategorized' && targetNodeId !== 'root')
-          ? targetNodeId
-          : null;
+        const parentId = crateIdOf(targetNodeId);
+        // An album may sit at the root; its loose tracks may not
+        if (!parentId && !createAlbumContainer) return errorJson(TRACK_NEEDS_CRATE);
 
         let releaseTitle = 'Untitled Album';
         let releaseCover = coverUrl || '';
@@ -1954,7 +1960,7 @@ const server = Bun.serve({
           })
         );
 
-        let destNodeId = parentId || targetNodeId || '';
+        let destNodeId = parentId || '';
         if (createAlbumContainer) {
           const newAlbumNode = createNode({
             parent_id: parentId,
@@ -2231,8 +2237,8 @@ const server = Bun.serve({
 
       // 13. Backup / Export: GET /api/export
       if (path === '/api/export' && method === 'GET') {
-        const backup = exportLibrary(userId);
-        return json(backup);
+        const live = exportLive(userId);
+        return json({ ...exportLibrary(userId), ...(live ? { live } : {}) });
       }
 
       // 14. Restore / Import: POST /api/import
@@ -2517,11 +2523,15 @@ const stopTasteRefresher = process.env.DISABLE_TASTE_REFRESHER === 'true' ? () =
 // Smart healing: missing content found by jobs (on view, on report, slow scan) and written for everyone (server/heal/)
 startHealing({ catalog: catalogDb });
 
+// Live: listings refreshed in the background for the areas, artists and shows people look at (server/live/)
+const stopLive = startLive({ catalog: catalogDb });
+
 const cleanShutdown = () => {
   try {
     killActiveCatalogJob();
     stopMediaWireCurator();
     stopTasteRefresher();
+    stopLive();
     server.stop(true);
   } catch {}
   process.exit(0);

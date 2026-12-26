@@ -19,6 +19,7 @@ import {
   selectableItems,
   withRecentFirst,
 } from '../src/components/musicSearch/logic';
+import { crateIdOf, isRootDestination } from '../src/services/destinations';
 
 const ver = (over: Partial<ReleaseVersion> = {}): ReleaseVersion => ({
   source: 'deezer',
@@ -139,6 +140,15 @@ describe('destinations', () => {
     expect(destinationName('c', list)).toBe('IDM');
     expect(destinationName('root', list)).toBe(ROOT_DEST_NAME);
     expect(destinationName('gone', list)).toBe('Selected crate');
+  });
+
+  test('the library root, by any of its names, is not a crate', () => {
+    for (const id of ['', null, undefined, 'root', ROOT_DEST_ID]) {
+      expect(isRootDestination(id)).toBe(true);
+      expect(crateIdOf(id)).toBeNull();
+    }
+    expect(isRootDestination('p')).toBe(false);
+    expect(crateIdOf('p')).toBe('p');
   });
 
   test('recent crates come first, without repeats; missing ones are skipped', () => {

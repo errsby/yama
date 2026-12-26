@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AtSign, Award, CalendarDays, ChevronRight, ExternalLink, Eye, EyeOff, Globe, Heart, MapPin, Sparkles } from 'lucide-react';
 import { matchKey } from '../services/matchKeys';
 import './social/social.css';
+import { usePersonShows } from './live/liveStore';
 import type { LibraryNode, LocalProfileData, PublicProfile, RateScale, Track } from '../types';
 import { getSystemItems, isReviewableNode, isSystemNode } from '../types';
 import { fetchPublicProfile } from '../api';
@@ -84,6 +85,8 @@ interface ProfileOverviewProps {
   /** Someone else's profile: what you both rated highly (`kind|matchKey(name)`), marked on their lists. */
   bothLove?: Set<string>;
 }
+
+const PersonShows = lazy(() => import('./live/LiveSections').then(m => ({ default: m.PersonShows })));
 
 interface OverviewSection {
   id: ProfileSectionId | 'identity' | 'level' | 'folders';
@@ -429,6 +432,8 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
   const joined = joinedLabel(person.joinedAt || server?.joinedAt);
   const site = siteOf(person.website);
   const hiddenSections = new Set(layout.hiddenSections);
+  // Live: the shows they let you see (their Shows privacy setting, on the server)
+  const shows = usePersonShows(person.username);
 
   const splats = useMemo(() => {
     const log = getSystemItems(tree)[0]?.tracks || [];
@@ -805,6 +810,17 @@ export const ProfileOverview: React.FC<ProfileOverviewProps> = ({ person: shownP
             ))}
           </Shelf>
         ),
+    },
+    {
+      id: 'shows',
+      title: 'Shows',
+      place: 'main',
+      render: () =>
+        shows ? (
+          <Suspense fallback={null}>
+            <PersonShows shows={shows} />
+          </Suspense>
+        ) : null,
     },
     {
       id: 'folders',

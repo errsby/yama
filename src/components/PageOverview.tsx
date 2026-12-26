@@ -5,7 +5,7 @@
  * Recently Played gets the same with its Log first. Everything comes from the library on screen; the
  * one network call is the full discography, asked for with a button.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronRight, Disc3, Flame, Layers, Star, Tag } from 'lucide-react';
 import type { LibraryNode, RateScale, Track } from '../types';
 import type { ArtistMemberRelation, ArtistProfileData } from '../services/artistProfileShared';
@@ -40,6 +40,9 @@ import type { PageSocialData } from '../api';
 import { CoverArt } from './CoverArt';
 import { onViewerChange } from '../services/viewerCaches';
 import './PageOverview.css';
+
+// Loads with the first artist page, after it is up
+const ArtistShows = lazy(() => import('./live/LiveSections').then(m => ({ default: m.ArtistShows })));
 
 export type PageTab = 'tracks' | 'overview' | 'discography' | 'following';
 
@@ -740,6 +743,9 @@ const ArtistOverview: React.FC<PageOverviewProps> = props => {
             </Rows>
           </PickSec>
         )}
+        <Suspense fallback={null}>
+          <ArtistShows key={node.id} name={node.name} />
+        </Suspense>
         <SocialBlock {...props} recentTitle="Lately by this artist, from people you follow" />
         {releases.length > 0 && (
           <Sec title="Releases">

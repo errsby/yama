@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Ban, Bell, Check, Eye, Flag, Lock, MoreHorizontal, Send, SmilePlus, Sparkles, UserPlus, Users, Wrench } from 'lucide-react';
+import { Ban, Bell, CalendarClock, Check, Eye, Flag, Lock, MapPin, MoreHorizontal, Send, SmilePlus, Sparkles, Ticket, UserPlus, Users, Wrench } from 'lucide-react';
+import { liveDateText } from '../services/live';
+import { openLiveEvent } from './live/liveStore';
 import { reactionLabel } from '../services/socialEverywhere';
 import { SocialFeaturesSection } from './social/SendAndInbox';
 import type { PublicProfile, SocialNotification, SocialRelation } from '../types';
@@ -165,6 +167,10 @@ const NOTIFICATION_TEXT: Record<string, { text: string; icon: React.ReactNode }>
   heal_noted: { text: 'was received and is kept for review.', icon: <Flag size={11} /> },
   reaction: { text: 'reacted to your rating', icon: <SmilePlus size={11} /> },
   send: { text: 'sent you music', icon: <Send size={11} /> },
+  show_friend: { text: 'is going to a show you marked', icon: <Ticket size={11} /> },
+  show_near: { text: 'has a show near you', icon: <MapPin size={11} /> },
+  show_changed: { text: 'has changed', icon: <CalendarClock size={11} /> },
+  show_reminder: { text: 'is tomorrow', icon: <Ticket size={11} /> },
 };
 
 /** A report's ending says what was found when the server could tell ("these are different artists"). */
@@ -173,10 +179,26 @@ const healText = (n: SocialNotification): string | null => {
   return said ? `— ${said}` : null;
 };
 
+/** Live: the show in the notification, if it is about one. */
+const showOf = (n: SocialNotification): string => {
+  const d = (n.data || {}) as { eventId?: string; type?: string };
+  return n.kind.startsWith('show_') || (n.kind === 'reaction' && d.type === 'event') ? String(d.eventId || n.subjectId || '') : '';
+};
+const showText = (n: SocialNotification): string => {
+  const d = (n.data || {}) as { name?: string; date?: string; venue?: string; city?: string; change?: string; previousDate?: string | null; more?: number };
+  const at = [d.date ? liveDateText(d.date) : '', d.venue].filter(Boolean).join(' at ');
+  if (n.kind === 'show_friend') return `is going to ${d.name || 'a show you marked'}, ${at}`;
+  if (n.kind === 'show_near') return `has a show near you: ${[at, d.city].filter(Boolean).join(', ')}${d.more ? `, and ${d.more} more` : ''}`;
+  if (n.kind === 'show_reminder') return `is tomorrow${d.venue ? ` at ${d.venue}` : ''}`;
+  return d.change === 'cancelled' ? 'was cancelled' : d.change === 'postponed' ? 'was postponed' : `moved to ${d.date ? liveDateText(d.date) : 'a new date'}`;
+};
+
 /** Reactions and sends say what they were about: "reacted Chills to Kid A", "sent you Airbag". */
 const socialText = (n: SocialNotification): string | null => {
   const d = (n.data || {}) as { reaction?: string; name?: string; artist?: string; type?: string };
   const what = d.name ? `${d.name}${d.artist && d.type !== 'artist' ? ` by ${d.artist}` : ''}` : '';
+  if (n.kind === 'reaction' && d.type === 'event') return `reacted “${reactionLabel(d.reaction || '')}” to your plans for ${d.name || 'a show'}`;
+  if (n.kind.startsWith('show_')) return showText(n);
   if (n.kind === 'reaction') return `reacted “${reactionLabel(d.reaction || '')}” to your ${d.type === 'track' ? 'take on' : 'rating of'} ${what || 'something you rated'}`;
   if (n.kind === 'send') return `sent you ${what || 'music'}. It’s in your Inbox`;
   return null;
@@ -294,6 +316,8 @@ export const NotificationsPage: React.FC = () => {
               ? `You hit Lv ${lv.level ?? '?'}${lv.title ? ` · ${lv.title}` : ''}.`
               : report
                 ? `Your report on ${report.label || 'a page'}`
+                : n.kind.startsWith('show_') && !n.actor
+                ? String((n.data as { artist?: string; name?: string } | undefined)?.artist || (n.data as { name?: string } | undefined)?.name || 'A show')
                 : n.actor?.displayName || (n.actor ? `@${n.actor.username}` : 'Someone');
             return (
               <li key={n.id} className={`ix-row ss-note${n.read ? '' : ' is-unread'}`}>
@@ -314,6 +338,7 @@ export const NotificationsPage: React.FC = () => {
                       e.preventDefault();
                       // Music sent to you opens the Inbox, where you can play it
                       if (n.kind === 'send') window.dispatchEvent(new CustomEvent('yama:open-index', { detail: 'inbox' }));
+                      else if (showOf(n)) openLiveEvent(showOf(n));
                       else openProfile(n.actor.username);
                     }}
                     onAuxClick={e => {
@@ -328,6 +353,20 @@ export const NotificationsPage: React.FC = () => {
                       <b>{name}</b> {socialText(n) ?? healText(n) ?? say?.text ?? n.kind.replace(/_/g, ' ')}
                     </span>
                   </a>
+                ) : showOf(n) ? (
+                  <button
+                    type="button"
+                    className="ss-note-who ss-note-btn"
+                    onClick={() => {
+                      if (!n.read) markRead([n.id]);
+                      openLiveEvent(showOf(n));
+                    }}
+                  >
+                    <CoverArt src={null} alt="" size={22} type="artist" seed={name} rounded={5} />
+                    <span className="ss-note-text">
+                      <b>{name}</b> {socialText(n) ?? say?.text}
+                    </span>
+                  </button>
                 ) : (
                   <span className="ss-note-who">
                     <CoverArt src={null} alt="" size={22} type="artist" seed={n.kind} rounded="full" />

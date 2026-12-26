@@ -4,11 +4,12 @@
  *
  * Profiles and activity are public by default. Notes and reviews were always private before these
  * settings existed, so they start as "Only me": turning settings on must never expose old notes.
+ * Shows say where someone will be on a given night, so they start as "Friends".
  */
 
 export type Audience = 'public' | 'friends' | 'self';
 
-export type PrivacyItem = 'profile' | 'ratings' | 'crates' | 'notes' | 'history' | 'activity';
+export type PrivacyItem = 'profile' | 'ratings' | 'crates' | 'notes' | 'history' | 'activity' | 'shows';
 
 export type PrivacySettings = Record<PrivacyItem, Audience>;
 
@@ -21,6 +22,7 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
   notes: 'self',
   history: 'public',
   activity: 'public',
+  shows: 'friends',
 };
 
 export const PRIVACY_ITEMS: { key: PrivacyItem; label: string; hint: string }[] = [
@@ -30,6 +32,7 @@ export const PRIVACY_ITEMS: { key: PrivacyItem; label: string; hint: string }[] 
   { key: 'notes', label: 'Notes & reviews', hint: 'What you wrote' },
   { key: 'history', label: 'Listening history', hint: 'Recently Played' },
   { key: 'activity', label: 'Activity', hint: 'Your updates in friends’ feeds' },
+  { key: 'shows', label: 'Shows', hint: 'Shows you’re interested in or going to' },
 ];
 
 export const AUDIENCE_LABELS: Record<Audience, string> = {

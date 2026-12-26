@@ -52,6 +52,9 @@ export const ACCOUNT_DELETE_TARGETS: ReadonlyArray<readonly [string, string]> = 
   ['taste_refresh', 'viewer_id'],
   ['user_levels', 'user_id'],
   ['level_baselines', 'user_id'],
+  // Live: shows they marked (with their rating and note) and the alerts they got. Their saved place is in user_settings
+  ['live_attendance', 'user_id'],
+  ['live_notices', 'user_id'],
   // Missing-content reports they filed
   ['heal_reports', 'user_id'],
 ];

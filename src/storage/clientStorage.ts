@@ -7,6 +7,7 @@ import {
   isSystemNode,
 } from '../types';
 import { DEFAULT_SEED_DATA } from './defaultSeed';
+import { isRootDestination, TRACK_NEEDS_CRATE } from '../services/destinations';
 
 const DB_NAME = 'fmsort_library_db';
 const DB_VERSION = 1;
@@ -450,6 +451,7 @@ export async function clientCreateTrack(nodeId: string, track: Partial<Track>): 
   if (nodeId === SYSTEM_RECENTLY_PLAYED_ID) {
     throw new Error('Cannot manually add tracks to Recently Played');
   }
+  if (isRootDestination(nodeId)) throw new Error(TRACK_NEEDS_CRATE);
   const allTracks = (await runTx('tracks', 'readonly', (stores) => reqToPromise(stores.tracks.getAll()))) as StoredTrack[];
   const maxId = allTracks.reduce((max, t) => Math.max(max, t.id), 1000);
   const newId = maxId + 1;
@@ -562,6 +564,7 @@ export async function clientMoveTracksBatch(ids: number[], targetNodeId: string)
   if (targetNodeId === SYSTEM_RECENTLY_PLAYED_ID) {
     throw new Error('Cannot move tracks into Recently Played');
   }
+  if (isRootDestination(targetNodeId)) throw new Error(TRACK_NEEDS_CRATE);
   await runTx('tracks', 'readwrite', async (stores) => {
     for (const id of ids) {
       const track = (await reqToPromise(stores.tracks.get(id))) as StoredTrack | undefined;
@@ -587,6 +590,7 @@ export async function clientPasteItems(data: {
   newNodeIds?: string[];
 }> {
   const { targetNodeId, trackIds = [], nodeIds = [], operation } = data;
+  if (trackIds.length > 0 && isRootDestination(targetNodeId)) throw new Error(TRACK_NEEDS_CRATE);
 
   if (operation === 'cut') {
     await runTx(['nodes', 'tracks'], 'readwrite', async (stores) => {
